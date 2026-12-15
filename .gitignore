@@ -50,3 +50,16 @@ server-nest/prisma/migrations/
 # Temporary
 reproduce_*.js
 reproduce_*.txt
+
+# Zero-Seed & Standard Exclusions
+.env.*
+!.env.example
+*.pem
+*.key
+*cookies*
+*credentials*
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
