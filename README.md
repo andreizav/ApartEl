@@ -25,7 +25,7 @@ ApartEl is a modern Property Management System (PMS) designed specifically for a
 | **Visualization** | D3.js 7.9 |
 | **Data** | RxJS, XLSX (Excel export/import) |
 | **Backend** | NestJS 11 (TypeScript) |
-| **Database** | SQLite via Prisma ORM |
+| **Database** | PostgreSQL via Prisma ORM (`@prisma/adapter-pg`) |
 | **Architecture** | SPA + REST API |
 
 ## 🏁 Getting Started
@@ -52,7 +52,7 @@ ApartEl is a modern Property Management System (PMS) designed specifically for a
     cd server-nest
     cp .env.example .env    # Configure your environment
     npx prisma generate
-    npx prisma db push      # Sync schema with dev.db
+    npx prisma db push      # Sync schema with the PostgreSQL in DATABASE_URL
     cd ..
     ```
 
@@ -82,7 +82,7 @@ npm run dev
 ```
 ApartEl/
 ├── server-nest/              # NestJS Backend API
-│   ├── prisma/               # Prisma Schema & SQLite DB
+│   ├── prisma/               # Prisma Schema (PostgreSQL)
 │   │   └── schema.prisma     # Database Models
 │   ├── src/                  # Source code
 │   │   ├── modules/          # Feature modules
@@ -112,7 +112,7 @@ ApartEl/
 
 - **Environment Variables**: Never commit `.env` files. Use `.env.example` as a template.
 - **Authentication**: JWT-based authentication handled by the backend.
-- **Database**: Prisma provides type-safe access to SQLite.
+- **Database**: Prisma provides type-safe access to PostgreSQL. Under Servel, `DATABASE_URL` and `SERVEL_DB_SCHEMA` are injected for the project's own schema.
 
 ## 📡 API Endpoints
 

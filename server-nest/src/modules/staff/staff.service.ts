@@ -14,9 +14,9 @@ export class StaffService {
     async create(tenantId: string, member: any) {
         if (!member?.email) throw new ConflictException('email required');
 
-        // SQLite doesn't support mode:'insensitive'
-        const allStaff = await this.prisma.staff.findMany();
-        const existing = allStaff.find(s => s.email.toLowerCase() === member.email.toLowerCase());
+        const existing = await this.prisma.staff.findFirst({
+            where: { email: { equals: member.email, mode: 'insensitive' } },
+        });
         if (existing) {
             throw new ConflictException('Staff with this email already exists');
         }

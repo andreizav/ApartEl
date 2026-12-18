@@ -15,7 +15,7 @@ describe('AuthService', () => {
 
     const mockPrismaService = {
         staff: {
-            findMany: jest.fn(),
+            findFirst: jest.fn(),
             create: jest.fn(),
             update: jest.fn(),
         },
@@ -55,9 +55,7 @@ describe('AuthService', () => {
             return null;
         });
 
-        mockPrismaService.staff.findMany.mockResolvedValue([
-             { id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' }
-        ]);
+        mockPrismaService.staff.findFirst.mockResolvedValue({ id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' });
         (bcrypt.compare as jest.Mock).mockResolvedValue(true);
         mockPrismaService.tenant.findUnique.mockResolvedValue({ id: 't1', features: '{}' });
         mockPrismaService.staff.update.mockResolvedValue({});
@@ -66,6 +64,10 @@ describe('AuthService', () => {
 
         expect(result.token).toBeDefined();
         expect(bcrypt.compare).toHaveBeenCalledWith('password', 'hashedpassword');
+        // The database compares emails case-insensitively; no full staff scan.
+        expect(mockPrismaService.staff.findFirst).toHaveBeenCalledWith({
+            where: { email: { equals: 'test@test.com', mode: 'insensitive' } },
+        });
     });
 
     it('should throw error in production if JWT_SECRET is missing', async () => {
@@ -75,9 +77,7 @@ describe('AuthService', () => {
             return null;
         });
 
-        mockPrismaService.staff.findMany.mockResolvedValue([
-             { id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' }
-        ]);
+        mockPrismaService.staff.findFirst.mockResolvedValue({ id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' });
         (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
         await expect(service.login({ email: 'test@test.com', password: 'password' }))
@@ -92,9 +92,7 @@ describe('AuthService', () => {
             return null;
         });
 
-        mockPrismaService.staff.findMany.mockResolvedValue([
-             { id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' }
-        ]);
+        mockPrismaService.staff.findFirst.mockResolvedValue({ id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' });
         (bcrypt.compare as jest.Mock).mockResolvedValue(true);
         mockPrismaService.tenant.findUnique.mockResolvedValue({ id: 't1', features: '{}' });
         mockPrismaService.staff.update.mockResolvedValue({});
@@ -104,9 +102,7 @@ describe('AuthService', () => {
     });
 
     it('should fail login if password does not match', async () => {
-        mockPrismaService.staff.findMany.mockResolvedValue([
-             { id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' }
-        ]);
+        mockPrismaService.staff.findFirst.mockResolvedValue({ id: 'u1', email: 'test@test.com', tenantId: 't1', password: 'hashedpassword' });
         (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
         await expect(service.login({ email: 'test@test.com', password: 'wrongpassword' }))
@@ -115,9 +111,7 @@ describe('AuthService', () => {
     });
 
     it('should fail login if user has no password setup', async () => {
-        mockPrismaService.staff.findMany.mockResolvedValue([
-             { id: 'u1', email: 'test@test.com', tenantId: 't1', password: null }
-        ]);
+        mockPrismaService.staff.findFirst.mockResolvedValue({ id: 'u1', email: 'test@test.com', tenantId: 't1', password: null });
 
         await expect(service.login({ email: 'test@test.com', password: 'password' }))
             .rejects
@@ -125,7 +119,7 @@ describe('AuthService', () => {
     });
 
     it('should hash password on register', async () => {
-        mockPrismaService.staff.findMany.mockResolvedValue([]);
+        mockPrismaService.staff.findFirst.mockResolvedValue(null);
         mockPrismaService.tenant.create.mockResolvedValue({ features: '{}' });
         mockPrismaService.staff.create.mockResolvedValue({ id: 'u1', email: 'new@test.com' });
         (bcrypt.hash as jest.Mock).mockResolvedValue('newhashedpassword');

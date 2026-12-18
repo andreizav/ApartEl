@@ -15,7 +15,7 @@ RUN npx ng build --configuration production
 FROM node:22-alpine AS backend-build
 WORKDIR /app/server-nest
 
-# Install native build tools for better-sqlite3
+# Native build tools for bcrypt
 RUN apk add --no-cache python3 make g++
 
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
@@ -31,7 +31,7 @@ RUN npm run build
 FROM node:22-alpine AS production
 WORKDIR /app
 
-# better-sqlite3 and Puppeteer needs these at runtime
+# bcrypt and Puppeteer need these at runtime
 RUN apk add --no-cache \
     libstdc++ \
     chromium \
@@ -56,16 +56,15 @@ COPY --from=backend-build /app/server-nest/package.json ./server-nest/package.js
 # Copy Prisma schema + generated client + config
 COPY --from=backend-build /app/server-nest/prisma ./server-nest/prisma
 COPY --from=backend-build /app/server-nest/prisma.config.ts ./server-nest/prisma.config.ts
+# prisma.config.ts reads the connection settings through this module
+COPY --from=backend-build /app/server-nest/src/shared/database-url.ts ./server-nest/src/shared/database-url.ts
 
 WORKDIR /app/server-nest
-
-# Create persistent data directory for SQLite
-RUN mkdir -p /data
 
 # Defaults (override via docker run -e or docker-compose)
 ENV NODE_ENV=production
 ENV PORT=4000
-ENV DATABASE_URL="file:/data/prod.db"
+# DATABASE_URL (PostgreSQL) must come from the environment; Servel injects it for the project.
 
 EXPOSE 4000
 
@@ -74,12 +73,10 @@ CMD ["sh", "-c", "\
     echo '=== ApartEl Production Start ===' && \
     echo \"NODE_ENV=$NODE_ENV\" && \
     echo \"PORT=$PORT\" && \
-    echo \"DATABASE_URL=$DATABASE_URL\" && \
     echo 'Files in dist/src:' && ls dist/src/main* 2>&1 && \
     echo 'Prisma schema:' && ls prisma/schema.prisma 2>&1 && \
-    echo 'Data dir:' && ls -la /data/ 2>&1 && \
     echo '=== Running prisma db push ===' && \
-    npx prisma db push --schema=./prisma/schema.prisma --accept-data-loss 2>&1 && \
+    npx prisma db push --schema=./prisma/schema.prisma 2>&1 && \
     echo '=== Starting NestJS ===' && \
     node dist/src/main 2>&1 \
     "]

@@ -1,11 +1,12 @@
 import { PrismaClient } from '@prisma/client';
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
+import { PrismaPg } from '@prisma/adapter-pg';
 import * as fs from 'fs';
 import * as path from 'path';
+import { databaseSettings } from '../src/shared/database-url';
 
-// Use the same relative path as prisma.config.ts
-// The path is relative to where the script is executed from (server-nest root)
-const adapter = new PrismaBetterSqlite3({ url: "file:./prisma/dev.db" });
+// The same database as the server: DATABASE_URL (+ SERVEL_DB_SCHEMA under Servel).
+const { url, schema } = databaseSettings();
+const adapter = new PrismaPg({ connectionString: url }, schema ? { schema } : undefined);
 
 const prisma = new PrismaClient({ adapter });
 const dataFile = path.join(process.cwd(), 'data.json');

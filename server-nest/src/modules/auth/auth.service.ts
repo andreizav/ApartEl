@@ -37,9 +37,9 @@ export class AuthService {
 
     async login(loginDto: LoginDto) {
         const { email, password } = loginDto;
-        // SQLite doesn't support mode:'insensitive', so we compare with lowercase email
-        const allStaff = await this.prisma.staff.findMany();
-        const user = allStaff.find(s => s.email.toLowerCase() === email.toLowerCase());
+        const user = await this.prisma.staff.findFirst({
+            where: { email: { equals: email, mode: 'insensitive' } },
+        });
 
         if (!user) {
             throw new UnauthorizedException('User not found');
@@ -82,9 +82,9 @@ export class AuthService {
     async register(registerDto: RegisterDto) {
         const { email, orgName, password } = registerDto;
 
-        // SQLite doesn't support mode:'insensitive'
-        const allStaff = await this.prisma.staff.findMany();
-        const existing = allStaff.find(s => s.email.toLowerCase() === email.toLowerCase());
+        const existing = await this.prisma.staff.findFirst({
+            where: { email: { equals: email, mode: 'insensitive' } },
+        });
         if (existing) {
             throw new ConflictException('Email already registered');
         }
