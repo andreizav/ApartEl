@@ -91,6 +91,7 @@ server-nest/src/modules/tenants/tenants.service.ts
 server-nest/src/modules/transactions/transactions.controller.ts
 server-nest/src/modules/transactions/transactions.module.ts
 server-nest/src/modules/transactions/transactions.service.ts
+server-nest/src/shared/database-url.ts
 server-nest/src/shared/prisma.service.ts
 server-nest/src/shared/shared.module.ts
 server-nest/src/shared/telegram.service.ts
@@ -146,6 +147,8 @@ tsconfig.json
 ```
 
 ## Последние 15 коммитов
+- `f10aa9e` 2026-12-18 — feat(db): move Prisma from SQLite to PostgreSQL (Andrey Zavoznenko)
+- `c64a3e7` 2026-12-15 — chore(docs): sync project context [skip ci] (github-actions[bot])
 - `fa496cb` 2026-12-16 — chore(init): bootstrap Servel Standard constitution, queue bridge and context sync (Andrey Zavoznenko)
 - `171ba73` 2026-02-15 — I have upgraded the scraper to act much more like a human to bypass blocks: (andreizav)
 - `d8166ad` 2026-02-15 — I have updated the scraper to be much more robust. (andreizav)
@@ -159,17 +162,17 @@ tsconfig.json
 - `50320ef` 2026-02-14 — fix: update path-to-regexp exclude pattern syntax (andreizav)
 - `872950b` 2026-02-14 — fix: add startup diagnostics for Railway debugging (andreizav)
 - `0cc4387` 2026-02-14 — fix: use DATABASE_URL env var in Prisma service (andreizav)
-- `e31d6c2` 2026-02-14 — fix: correct static files path for production (andreizav)
-- `330606d` 2026-02-14 — fix: use DATABASE_URL env var in prisma.config.ts (andreizav)
 
 ## Актуальный `HANDOFF.md`
 # ApartEl — Session Handoff State
 Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40 lines.
 
 ## Completed (`main`)
+- **Prisma SQLite → PostgreSQL:** `@prisma/adapter-pg` + `pg` (better-sqlite3 removed). `DATABASE_URL` required (no file fallback); `src/shared/database-url.ts` adds `schema=` from `SERVEL_DB_SCHEMA` so Prisma uses the project's own schema, not `public`. Email lookups case-insensitive in the DB (`mode: 'insensitive'`). Docker: no `/data`, `prisma db push` without `--accept-data-loss`. Local dev: `postgresql://…@localhost:5432/apartel` (see `.env.example`).
 - Bootstrapped Servel Standard constitution, queue bridge, and context sync (GitHub: `andreizav/ApartEl`, Google Drive: `projects/apartel` / `1EffPj_tNxGUaF2SP_bUPWex_DmO_U4tS`).
 
 ## Verification
+- Postgres migration: jest 8/8, build PASS; `prisma db push` into an isolated schema (role without `public` rights) → 14 tables in `apartel`, 0 in `public`; register / case-insensitive login / duplicate 409 against real Postgres.
 - Bridges checked (`gh auth status`, Google Drive folder `projects/apartel` + `NEXT_TASK.md` verified), Zero-Seed `.gitignore` active.
 
 ## Next Atomic Step
