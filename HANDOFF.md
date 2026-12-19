@@ -7,7 +7,7 @@ Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40
 
 ## Verification
 - Postgres migration: jest 8/8, build PASS; `prisma db push` into an isolated schema (role without `public` rights) → 14 tables in `apartel`, 0 in `public`; register / case-insensitive login / duplicate 409 against real Postgres.
-- Bridges checked (`gh auth status`, Google Drive folder `projects/apartel` + `NEXT_TASK.md` verified), Zero-Seed `.gitignore` active.
+- Bridges checked (`gh auth status`, Google Drive folder `projects/apartel` + `inbox/` verified), Zero-Seed `.gitignore` active.
 
 ## Next Atomic Step
 - Run `next`, `/run-task`, or `/auto-task` to execute `T-001` or the first `ready` GitHub Issue.
