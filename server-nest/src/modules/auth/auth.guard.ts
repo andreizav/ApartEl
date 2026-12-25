@@ -1,67 +1,54 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import * as jwt from 'jsonwebtoken';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PrismaService } from '../../shared/prisma.service';
+import { sanitizeStaff, sanitizeTenant } from '../../shared/sanitize';
+import { AuthService } from './auth.service';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-    constructor(
-        private prisma: PrismaService,
-        private configService: ConfigService,
-    ) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly authService: AuthService,
+  ) {}
 
-    private getJwtSecret(): string {
-        const secret = this.configService.get<string>('JWT_SECRET');
-        const isProduction = this.configService.get<string>('NODE_ENV') === 'production';
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest();
+    const authHeader: string | undefined = request.headers?.authorization;
+    const token = authHeader?.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
 
-        if (!secret) {
-            if (isProduction) {
-                throw new Error('CRITICAL SECURITY ERROR: JWT_SECRET is not defined in environment variables.');
-            }
-            return 'dev-secret-change-in-production';
-        }
-        return secret;
+    if (!token) {
+      throw new UnauthorizedException('Authorization token required');
     }
 
-    async canActivate(context: ExecutionContext): Promise<boolean> {
-        const request = context.switchToHttp().getRequest();
-        const authHeader = request.headers.authorization;
-        const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : request.body?.token || request.query?.token;
+    try {
+      const decoded = this.authService.verifyToken(token);
 
-        if (!token) {
-            throw new UnauthorizedException('Token required');
-        }
+      const [user, tenant] = await Promise.all([
+        this.prisma.staff.findFirst({
+          where: { id: decoded.userId, tenantId: decoded.tenantId },
+        }),
+        this.prisma.tenant.findUnique({ where: { id: decoded.tenantId } }),
+      ]);
 
-        try {
-            const decoded: any = jwt.verify(token, this.getJwtSecret());
+      if (!user || !tenant) {
+        throw new UnauthorizedException('User or workspace not found');
+      }
 
-            const user = await this.prisma.staff.findFirst({
-                where: { id: decoded.userId, tenantId: decoded.tenantId }
-            });
+      request.user = sanitizeStaff(user);
+      request.tenant = sanitizeTenant(tenant);
+      request.userId = decoded.userId;
+      request.tenantId = decoded.tenantId;
 
-            if (!user) {
-                throw new UnauthorizedException('User not found');
-            }
-
-            const tenant = await this.prisma.tenant.findUnique({
-                where: { id: decoded.tenantId }
-            });
-
-            // Parse tenant features
-            const tenantWithFeatures = tenant ? {
-                ...tenant,
-                features: tenant.features ? JSON.parse(tenant.features) : {}
-            } : null;
-
-            request['user'] = user;
-            request['tenant'] = tenantWithFeatures;
-            request['userId'] = decoded.userId;
-            request['tenantId'] = decoded.tenantId;
-
-            return true;
-        } catch (e) {
-            if (e instanceof UnauthorizedException) throw e;
-            throw new UnauthorizedException('Invalid or expired token');
-        }
+      return true;
+    } catch (err) {
+      if (err instanceof UnauthorizedException) throw err;
+      throw new UnauthorizedException('Invalid or expired token');
     }
+  }
 }

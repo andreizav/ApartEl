@@ -1,128 +1,115 @@
-
-import { Component, signal, inject, OnInit } from '@angular/core';
-import { ReactiveFormsModule, FormGroup, FormControl, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { CommonModule } from '@angular/common';
-import { tap } from 'rxjs/operators';
 import { ApiService } from '../shared/api.service';
+import { I18nService } from '../shared/i18n.service';
+import { ThemeService } from '../shared/theme.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule, CommonModule],
+  imports: [ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.component.html',
 })
 export class LoginComponent implements OnInit {
-  private router = inject(Router);
-  private apiService = inject(ApiService);
+  private readonly router = inject(Router);
+  private readonly apiService = inject(ApiService);
+  readonly i18n = inject(I18nService);
+  readonly theme = inject(ThemeService);
 
-  // State
-  authMode = signal<'login' | 'register'>('login');
-  showPassword = signal(false);
-  isLoading = signal(false);
-  errorMessage = signal('');
+  readonly authMode = signal<'login' | 'register'>('login');
+  readonly showPassword = signal(false);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
+  readonly dbStatus = signal<'checking' | 'ok' | 'offline'>('checking');
 
-  // Forms
-  loginForm = new FormGroup({
-    email: new FormControl('', [Validators.required, Validators.email]),
-    password: new FormControl('', [Validators.required, Validators.minLength(6)]),
-    rememberMe: new FormControl(false)
+  readonly loginForm = new FormGroup({
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email],
+    }),
+    password: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(8)],
+    }),
+    rememberMe: new FormControl(false, { nonNullable: true }),
   });
 
-  registerForm = new FormGroup({
-    orgName: new FormControl('', [Validators.required, Validators.minLength(3)]), // Critical for Tenant creation
-    email: new FormControl('', [Validators.required, Validators.email]),
-    password: new FormControl('', [Validators.required, Validators.minLength(6)]),
+  readonly registerForm = new FormGroup({
+    orgName: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(2)],
+    }),
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email],
+    }),
+    password: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(8)],
+    }),
   });
 
-  ngOnInit() {
-    const rememberedEmail = localStorage.getItem('apartEl_remembered_email');
-    if (rememberedEmail) {
-      this.loginForm.patchValue({
-        email: rememberedEmail,
-        rememberMe: true
-      });
+  ngOnInit(): void {
+    const remembered =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('apartel_remembered_email')
+        : null;
+    if (remembered) {
+      this.loginForm.patchValue({ email: remembered, rememberMe: true });
     }
+    this.apiService.checkHealth().subscribe((res) => {
+      this.dbStatus.set(res.ok ? 'ok' : 'offline');
+    });
   }
 
-  setMode(mode: 'login' | 'register') {
+  setMode(mode: 'login' | 'register'): void {
     this.authMode.set(mode);
-    this.loginForm.reset();
-    this.registerForm.reset();
     this.errorMessage.set('');
   }
 
-  togglePasswordVisibility() {
-    this.showPassword.update(value => !value);
+  togglePassword(): void {
+    this.showPassword.update((v) => !v);
   }
 
-  onLogin() {
+  onLogin(): void {
     this.errorMessage.set('');
-    if (!this.loginForm.valid) {
+    if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();
       return;
     }
-    const { email, password, rememberMe } = this.loginForm.value;
-    const cleanEmail = email?.trim();
+    const { email, password, rememberMe } = this.loginForm.getRawValue();
     this.isLoading.set(true);
-    this.apiService.login(cleanEmail!, password!).pipe(tap(() => this.isLoading.set(false))).subscribe({
-      next: (result) => {
-        if (result.success) {
-          if (rememberMe && email) localStorage.setItem('apartEl_remembered_email', email);
-          else localStorage.removeItem('apartEl_remembered_email');
-          this.router.navigate(['/dashboard']);
-        } else {
-          this.errorMessage.set(result.error || 'Login failed.');
+    this.apiService.login(email, password).subscribe((result) => {
+      this.isLoading.set(false);
+      if (result.success) {
+        if (typeof localStorage !== 'undefined') {
+          if (rememberMe) localStorage.setItem('apartel_remembered_email', email.trim());
+          else localStorage.removeItem('apartel_remembered_email');
         }
-      },
-      error: () => {
-        this.isLoading.set(false);
-        this.errorMessage.set('Login failed.');
-      },
+        this.router.navigate(['/dashboard']);
+      } else {
+        this.errorMessage.set(result.error || 'Login failed');
+      }
     });
   }
 
-  onRegister() {
+  onRegister(): void {
     this.errorMessage.set('');
-    if (!this.registerForm.valid) {
+    if (this.registerForm.invalid) {
       this.registerForm.markAllAsTouched();
       return;
     }
-    const { orgName, email, password } = this.registerForm.value;
+    const { orgName, email, password } = this.registerForm.getRawValue();
     this.isLoading.set(true);
-    this.apiService.register(orgName!, email!, password!).pipe(tap(() => this.isLoading.set(false))).subscribe({
-      next: (result) => {
-        if (result.success) this.router.navigate(['/dashboard']);
-        else this.errorMessage.set(result.error ?? 'Registration failed.');
-      },
-      error: () => {
-        this.isLoading.set(false);
-        this.errorMessage.set('Registration failed.');
-      },
+    this.apiService.register(orgName, email, password).subscribe((result) => {
+      this.isLoading.set(false);
+      if (result.success) {
+        this.router.navigate(['/dashboard']);
+      } else {
+        this.errorMessage.set(result.error || 'Registration failed');
+      }
     });
   }
-
-  loginWithGoogle() {
-    this.isLoading.set(true);
-    this.apiService.register('Demo Organization', 'user@gmail.com', 'demo-password-123').pipe(tap(() => this.isLoading.set(false))).subscribe({
-      next: (r) => { if (r.success) this.router.navigate(['/dashboard']); },
-      error: () => this.isLoading.set(false),
-    });
-  }
-
-  loginWithTelegram() {
-    this.isLoading.set(true);
-    this.apiService.register('Telegram Workspace', 'tg_user@telegram.org', 'tg-password-123').pipe(tap(() => this.isLoading.set(false))).subscribe({
-      next: (r) => { if (r.success) this.router.navigate(['/dashboard']); },
-      error: () => this.isLoading.set(false),
-    });
-  }
-
-  // Getters
-  get loginEmailError() { return this.loginForm.get('email')?.invalid && this.loginForm.get('email')?.touched; }
-  get loginPassError() { return this.loginForm.get('password')?.invalid && this.loginForm.get('password')?.touched; }
-
-  get regOrgError() { return this.registerForm.get('orgName')?.invalid && this.registerForm.get('orgName')?.touched; }
-  get regEmailError() { return this.registerForm.get('email')?.invalid && this.registerForm.get('email')?.touched; }
-  get regPassError() { return this.registerForm.get('password')?.invalid && this.registerForm.get('password')?.touched; }
 }

@@ -42,8 +42,9 @@ export class InventoryService {
                 }
             });
 
+            // 3. Upsert the Category
             for (const category of inventory) {
-                // 3. Upsert the Category
+                if (!category?.id || !category?.name) continue;
                 await tx.inventoryCategory.upsert({
                     where: { id: category.id },
                     update: {

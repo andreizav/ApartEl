@@ -7,15 +7,16 @@ module.exports = {
     theme: {
         extend: {
             colors: {
-                "primary": "#137fec",
-                "background-light": "#f6f7f8",
-                "background-dark": "#101922",
+                "primary": "#2563eb",
+                "background-light": "#f8fafc",
+                "background-dark": "#0f172a",
             },
             fontFamily: {
-                "display": ["Manrope", "sans-serif"],
-                "body": ["Noto Sans", "sans-serif"],
+                "sans": ["Inter", "system-ui", "-apple-system", "sans-serif"],
+                "display": ["Inter", "system-ui", "-apple-system", "sans-serif"],
+                "body": ["Inter", "system-ui", "-apple-system", "sans-serif"],
             },
-            borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+            borderRadius: { "DEFAULT": "0.375rem", "lg": "0.5rem", "xl": "0.75rem", "2xl": "1rem", "full": "9999px" },
         },
     },
     plugins: [

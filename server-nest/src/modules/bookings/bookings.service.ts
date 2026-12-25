@@ -1,109 +1,160 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../shared/prisma.service';
-import { CreateBookingDto } from './dto/create-booking.dto';
+import { CreateBookingDto, UpdateBookingDto } from './dto/create-booking.dto';
 
 @Injectable()
 export class BookingsService {
-    constructor(
-        private prisma: PrismaService,
-        private eventEmitter: EventEmitter2,
-    ) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
 
-    async findAll(tenantId: string) {
-        return this.prisma.booking.findMany({
-            where: { tenantId }
-        });
+  findAll(tenantId: string) {
+    return this.prisma.booking.findMany({
+      where: { tenantId },
+      orderBy: { startDate: 'asc' },
+    });
+  }
+
+  private async ensureUnitBelongsToTenant(tenantId: string, unitId: string) {
+    const unit = await this.prisma.unit.findFirst({
+      where: { id: unitId, group: { tenantId } },
+      select: { id: true },
+    });
+    if (!unit) {
+      throw new NotFoundException('Unit not found in workspace');
+    }
+  }
+
+  private async ensureNoOverlap(
+    tenantId: string,
+    unitId: string,
+    start: Date,
+    end: Date,
+    excludeBookingId?: string,
+  ) {
+    const overlapping = await this.prisma.booking.findFirst({
+      where: {
+        tenantId,
+        unitId,
+        status: { not: 'cancelled' },
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
+        AND: [{ startDate: { lt: end } }, { endDate: { gt: start } }],
+      },
+      select: { id: true, guestName: true },
+    });
+    if (overlapping) {
+      throw new BadRequestException(
+        'Selected dates are unavailable for this unit.',
+      );
+    }
+  }
+
+  async create(tenantId: string, dto: CreateBookingDto) {
+    await this.ensureUnitBelongsToTenant(tenantId, dto.unitId);
+
+    const start = new Date(dto.startDate);
+    const end = new Date(dto.endDate);
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      throw new BadRequestException('Invalid booking date format.');
+    }
+    if (start >= end) {
+      throw new BadRequestException('End date must be after check-in date.');
     }
 
-    async create(tenantId: string, createBookingDto: CreateBookingDto) {
-        const { startDate, endDate, unitId } = createBookingDto;
-
-        const start = new Date(startDate);
-        const end = new Date(endDate);
-
-        if (isNaN(start.getTime())) {
-            throw new BadRequestException('Invalid start date format.');
-        }
-        if (isNaN(end.getTime())) {
-            throw new BadRequestException('Invalid end date format.');
-        }
-        if (start >= end) {
-            throw new BadRequestException('End date must be after check-in date.');
-        }
-
-        // Check overlaps
-        const overlapping = await this.prisma.booking.findFirst({
-            where: {
-                unitId,
-                status: { not: 'cancelled' },
-                AND: [
-                    { startDate: { lt: end } },
-                    { endDate: { gt: start } }
-                ]
-            }
-        });
-
-        if (overlapping) {
-            throw new BadRequestException('Selected dates are unavailable for this unit.');
-        }
-
-        const booking = await this.prisma.booking.create({
-            data: {
-                id: createBookingDto.id || `b-${Date.now()}`,
-                tenantId,
-                unitId,
-                guestName: createBookingDto.guestName || '',
-                guestPhone: createBookingDto.guestPhone || '',
-                startDate: start,
-                endDate: end,
-                source: createBookingDto.source || 'direct',
-                status: createBookingDto.status || 'confirmed',
-                price: createBookingDto.price ?? 0,
-                createdAt: createBookingDto.createdAt ? new Date(createBookingDto.createdAt) : new Date(),
-                assignedCleanerId: createBookingDto.assignedCleanerId,
-                description: createBookingDto.description,
-            }
-        });
-
-        this.eventEmitter.emit('booking.created', { booking, tenantId });
-
-        return { success: true, booking };
+    const status = dto.status || 'confirmed';
+    if (status !== 'cancelled') {
+      await this.ensureNoOverlap(tenantId, dto.unitId, start, end);
     }
 
-    async update(tenantId: string, id: string, updateDto: Partial<CreateBookingDto>) {
-        const data: any = { ...updateDto };
+    const booking = await this.prisma.booking.create({
+      data: {
+        id: dto.id || `b-${randomUUID()}`,
+        tenantId,
+        unitId: dto.unitId,
+        guestName: dto.guestName?.trim() || '',
+        guestPhone: dto.guestPhone ?? '',
+        startDate: start,
+        endDate: end,
+        source: dto.source || 'direct',
+        status,
+        price: dto.price ?? 0,
+        createdAt: dto.createdAt ? new Date(dto.createdAt) : new Date(),
+        assignedCleanerId: dto.assignedCleanerId || null,
+        description: dto.description ?? null,
+      },
+    });
 
-        // Handle Date objects if present strings
-        if (data.startDate) data.startDate = new Date(data.startDate);
-        if (data.endDate) data.endDate = new Date(data.endDate);
-        if (data.createdAt) data.createdAt = new Date(data.createdAt);
+    this.eventEmitter.emit('booking.created', { booking, tenantId });
 
-        // Ensure ID is removed from update data
-        const bookingId = id;
-        delete data.id;
+    return { success: true, booking };
+  }
 
-        // Use upsert to handle case where booking exists in frontend but not DB
-        const booking = await this.prisma.booking.upsert({
-            where: { id: bookingId },
-            update: data,
-            create: {
-                ...data,
-                id: bookingId,
-                tenantId,
-                // Ensure required fields have fallbacks if mostly full object provided
-                guestName: data.guestName || '',
-                startDate: data.startDate || new Date(),
-                endDate: data.endDate || new Date(),
-                source: data.source || 'direct',
-                status: data.status || 'confirmed',
-                price: data.price ?? 0,
-            }
-        });
-
-        // Emit updated event
-        this.eventEmitter.emit('booking.updated', { booking, tenantId });
-
-        return { success: true, booking };
+  async update(tenantId: string, id: string, dto: UpdateBookingDto) {
+    const existing = await this.prisma.booking.findFirst({
+      where: { id, tenantId },
+    });
+    if (!existing) {
+      throw new NotFoundException('Booking not found');
     }
+
+    const unitId = dto.unitId ?? existing.unitId;
+    if (dto.unitId && dto.unitId !== existing.unitId) {
+      await this.ensureUnitBelongsToTenant(tenantId, dto.unitId);
+    }
+
+    const start = dto.startDate ? new Date(dto.startDate) : existing.startDate;
+    const end = dto.endDate ? new Date(dto.endDate) : existing.endDate;
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      throw new BadRequestException('Invalid booking date format.');
+    }
+    if (start >= end) {
+      throw new BadRequestException('End date must be after check-in date.');
+    }
+
+    const nextStatus = dto.status ?? existing.status;
+    if (nextStatus !== 'cancelled') {
+      await this.ensureNoOverlap(tenantId, unitId, start, end, id);
+    }
+
+    const booking = await this.prisma.booking.update({
+      where: { id },
+      data: {
+        unitId,
+        startDate: start,
+        endDate: end,
+        ...(dto.guestName !== undefined && { guestName: dto.guestName.trim() }),
+        ...(dto.guestPhone !== undefined && { guestPhone: dto.guestPhone ?? '' }),
+        ...(dto.source !== undefined && { source: dto.source }),
+        ...(dto.status !== undefined && { status: dto.status }),
+        ...(dto.price !== undefined && { price: dto.price }),
+        ...(dto.assignedCleanerId !== undefined && {
+          assignedCleanerId: dto.assignedCleanerId || null,
+        }),
+        ...(dto.description !== undefined && {
+          description: dto.description ?? null,
+        }),
+      },
+    });
+
+    return { success: true, booking };
+  }
+
+  async remove(tenantId: string, id: string) {
+    const existing = await this.prisma.booking.findFirst({
+      where: { id, tenantId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Booking not found');
+    }
+    await this.prisma.booking.delete({ where: { id } });
+    return { ok: true };
+  }
 }

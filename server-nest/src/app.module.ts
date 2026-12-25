@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ScheduleModule } from '@nestjs/schedule';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 import { AppController } from './app.controller';
@@ -21,12 +20,12 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { BootstrapModule } from './modules/bootstrap/bootstrap.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { RequestsModule } from './modules/requests/requests.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     EventEmitterModule.forRoot(),
-    ScheduleModule.forRoot(),
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', '..', '..', 'dist'),
       exclude: ['/api/{*path}'],
@@ -46,8 +45,9 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     MessagesModule,
     BootstrapModule,
     NotificationsModule,
+    RequestsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

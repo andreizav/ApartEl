@@ -1,0 +1,212 @@
+<div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col md:flex-row h-[calc(100vh-11rem)] min-h-[480px]">
+  <!-- Guest List -->
+  <div class="w-full md:w-72 lg:w-80 border-b md:border-b-0 md:border-r border-slate-100 dark:border-slate-800 flex flex-col shrink-0">
+    <div class="p-3.5 border-b border-slate-100 dark:border-slate-800 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          (click)="syncTelegram()"
+          [disabled]="isSyncingTg()"
+          class="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5 disabled:opacity-50"
+        >
+          <span class="material-symbols-outlined text-[15px]" [class.animate-spin]="isSyncingTg()">sync</span>
+          {{ i18n.t('syncTelegram') }}
+        </button>
+        <button
+          type="button"
+          (click)="openNewClient()"
+          class="h-8 w-8 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center shrink-0 hover:opacity-90"
+          aria-label="Add guest"
+        >
+          <span class="material-symbols-outlined text-[18px]">person_add</span>
+        </button>
+      </div>
+      <input
+        type="text"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        [placeholder]="i18n.t('search')"
+        class="w-full h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+      />
+    </div>
+
+    <div class="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+      @for (c of filteredClients(); track c.id) {
+        @let stay = stayStatus(c.phoneNumber);
+        <button
+          type="button"
+          (click)="selectClient(c.id)"
+          class="w-full p-3.5 text-left flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+          [class.bg-slate-100]="selectedId() === c.id"
+          [class.dark:bg-slate-800]="selectedId() === c.id"
+        >
+          <div class="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center shrink-0">
+            {{ initials(c.name) }}
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-900 dark:text-white truncate">{{ c.name }}</span>
+              @if (c.unreadCount > 0) {
+                <span class="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">{{ c.unreadCount }}</span>
+              }
+            </div>
+            <div class="text-[11px] text-slate-500 truncate mt-0.5">{{ c.phoneNumber }}</div>
+            @if (stay) {
+              <span
+                class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                [class.bg-emerald-50]="stay.active"
+                [class.dark:bg-emerald-950]="stay.active"
+                [class.text-emerald-700]="stay.active"
+                [class.dark:text-emerald-300]="stay.active"
+                [class.bg-blue-50]="!stay.active"
+                [class.dark:bg-blue-950]="!stay.active"
+                [class.text-blue-700]="!stay.active"
+                [class.dark:text-blue-300]="!stay.active"
+              >
+                {{ stay.label }}
+              </span>
+            }
+          </div>
+        </button>
+      } @empty {
+        <div class="p-8 text-center text-xs text-slate-400">
+          {{ i18n.lang() === 'ru' ? 'Нет гостей' : 'No guests yet' }}
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- Guest Detail & Messages -->
+  <div class="flex-1 flex flex-col min-w-0 bg-slate-50/40 dark:bg-slate-950/30">
+    @if (selectedClient(); as client) {
+      <div class="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center shrink-0">
+            {{ initials(client.name) }}
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ client.name }}</div>
+            <div class="text-xs text-slate-500 truncate">{{ client.phoneNumber }} · {{ client.platform }}</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            (click)="createInquiryFromClient(client)"
+            class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            + {{ i18n.t('newRequest') }}
+          </button>
+          <button type="button" (click)="openEditClient(client)" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" [attr.aria-label]="i18n.t('edit')">
+            <span class="material-symbols-outlined text-[18px] block">edit</span>
+          </button>
+          <button type="button" (click)="deleteClient(client)" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40" [attr.aria-label]="i18n.t('delete')">
+            <span class="material-symbols-outlined text-[18px] block">delete</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-3">
+        @for (msg of client.messages; track msg.id) {
+          <div class="flex" [class.justify-end]="msg.sender === 'agent'" [class.justify-start]="msg.sender !== 'agent'">
+            <div
+              class="max-w-[75%] px-3.5 py-2 rounded-2xl text-sm whitespace-pre-wrap"
+              [class.bg-slate-900]="msg.sender === 'agent'"
+              [class.dark:bg-white]="msg.sender === 'agent'"
+              [class.text-white]="msg.sender === 'agent'"
+              [class.dark:text-slate-900]="msg.sender === 'agent'"
+              [class.bg-white]="msg.sender !== 'agent'"
+              [class.dark:bg-slate-900]="msg.sender !== 'agent'"
+              [class.border]="msg.sender !== 'agent'"
+              [class.border-slate-200]="msg.sender !== 'agent'"
+              [class.dark:border-slate-800]="msg.sender !== 'agent'"
+            >
+              <div>{{ msg.text }}</div>
+              <div class="text-[10px] opacity-60 mt-1 text-right">{{ msg.timestamp | date:'shortTime' }}</div>
+            </div>
+          </div>
+        } @empty {
+          <div class="h-full flex items-center justify-center text-xs text-slate-400">
+            {{ i18n.lang() === 'ru' ? 'Переписка пока пуста' : 'No messages yet' }}
+          </div>
+        }
+      </div>
+
+      <div class="p-3.5 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+        <input
+          type="text"
+          [ngModel]="replyText()"
+          (ngModelChange)="replyText.set($event)"
+          (keyup.enter)="sendReply()"
+          [placeholder]="i18n.lang() === 'ru' ? 'Написать сообщение...' : 'Type a message...'"
+          class="flex-1 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+        />
+        <button
+          type="button"
+          (click)="sendReply()"
+          [disabled]="isSending() || !replyText().trim()"
+          class="h-9 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+        >
+          <span class="material-symbols-outlined text-[18px] block">send</span>
+        </button>
+      </div>
+    } @else {
+      <div class="flex-1 flex flex-col items-center justify-center text-slate-400 p-8 text-center">
+        <span class="material-symbols-outlined text-4xl mb-2 opacity-40">forum</span>
+        <p class="text-sm">{{ i18n.lang() === 'ru' ? 'Выберите гостя слева' : 'Select a guest from the list' }}</p>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Client Add/Edit Modal -->
+@if (isClientModalOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ editingClientId() ? i18n.t('edit') : (i18n.lang() === 'ru' ? 'Новый гость' : 'New Guest') }}</h3>
+        <button type="button" (click)="isClientModalOpen.set(false)" class="text-slate-400 hover:text-slate-600">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+      <div class="p-5 space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Имя' : 'Name' }}</label>
+            <input type="text" [ngModel]="clientForm().name" (ngModelChange)="patchClient('name', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Телефон' : 'Phone' }}</label>
+            <input type="text" [ngModel]="clientForm().phoneNumber" (ngModelChange)="patchClient('phoneNumber', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">Email</label>
+          <input type="email" [ngModel]="clientForm().email" (ngModelChange)="patchClient('email', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Канал' : 'Channel' }}</label>
+            <select [ngModel]="clientForm().platform" (ngModelChange)="patchClient('platform', $event)" class="w-full h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs">
+              <option value="direct">Direct</option>
+              <option value="telegram">Telegram</option>
+              <option value="whatsapp">WhatsApp</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Статус' : 'Status' }}</label>
+            <select [ngModel]="clientForm().status" (ngModelChange)="patchClient('status', $event)" class="w-full h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs">
+              <option value="New">New</option>
+              <option value="Replied">Replied</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/50 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2">
+        <button type="button" (click)="isClientModalOpen.set(false)" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300">{{ i18n.t('cancel') }}</button>
+        <button type="button" (click)="saveClient()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold">{{ i18n.t('save') }}</button>
+      </div>
+    </div>
+  </div>
+}

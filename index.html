@@ -1,49 +1,39 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="ru">
 
 <head>
   <meta charset="utf-8" />
   <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-  <title>apartEl Login</title>
+  <title>ApartEl</title>
   <link rel="icon" type="image/png" href="/favicon.png">
-  <!-- Fonts -->
   <link href="https://fonts.googleapis.com" rel="preconnect" />
   <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect" />
   <link
-    href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&amp;family=Noto+Sans:wght@400;500;700&amp;display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet" />
-  <!-- Material Symbols -->
   <link
-    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap"
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
     rel="stylesheet" />
-  <!-- Tailwind CSS -->
-  <!-- Tailwind CSS (Local Build) -->
-  <!-- Styles are injected by Angular CLI -->
-  <script type="importmap">
-{
-  "imports": {
-    "rxjs": "https://esm.sh/rxjs@^7.8.2?conditions=es2015",
-    "rxjs/operators": "https://esm.sh/rxjs@^7.8.2/operators?conditions=es2015",
-    "rxjs/ajax": "https://esm.sh/rxjs@^7.8.2/ajax?conditions=es2015",
-    "rxjs/webSocket": "https://esm.sh/rxjs@^7.8.2/webSocket?conditions=es2015",
-    "rxjs/testing": "https://esm.sh/rxjs@^7.8.2/testing?conditions=es2015",
-    "rxjs/fetch": "https://esm.sh/rxjs@^7.8.2/fetch?conditions=es2015",
-    "@angular/platform-browser": "https://esm.sh/@angular/platform-browser@^21.1.1?external=rxjs",
-    "@angular/core": "https://esm.sh/@angular/core@^21.1.1?external=rxjs",
-    "@angular/compiler": "https://esm.sh/@angular/compiler@^21.1.1?external=rxjs",
-    "@angular/forms": "https://esm.sh/@angular/forms@^21.1.1?external=rxjs",
-    "@angular/router": "https://esm.sh/@angular/router@^21.1.1?external=rxjs",
-    "d3": "https://esm.sh/d3@7.9.0",
-    "xlsx": "https://esm.sh/xlsx@0.18.5",
-    "@angular/common": "https://esm.sh/@angular/common@^21.1.1?external=rxjs"
-  }
-}
-</script>
-
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem('apartel_theme');
+        if (theme === 'dark') {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+        var lang = localStorage.getItem('apartel_lang');
+        if (lang === 'en' || lang === 'ru') {
+          document.documentElement.lang = lang;
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <body
-  class="bg-background-light dark:bg-background-dark font-display text-[#111418] dark:text-white overflow-x-hidden antialiased flex flex-col min-h-screen">
+  class="bg-background-light dark:bg-background-dark font-sans text-slate-900 dark:text-slate-100 overflow-x-hidden antialiased min-h-screen">
   <app-root></app-root>
 </body>
 

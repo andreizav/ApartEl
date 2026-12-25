@@ -1,341 +1,248 @@
-<div class="flex flex-col animate-fade-in-up" [class.h-full]="!isFullscreen()" [class.fixed]="isFullscreen()"
-  [class.inset-0]="isFullscreen()" [class.z-50]="isFullscreen()" [class.bg-background-light]="isFullscreen()"
-  [class.dark:bg-background-dark]="isFullscreen()" [class.p-4]="isFullscreen()">
-
-  <!-- Header -->
-  <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-    <div class="flex items-center gap-3">
-      <h1 class="text-lg font-bold text-[#111418] dark:text-white">Multi-Calendar</h1>
-
-      <!-- Legend -->
-      <div class="hidden xl:flex items-center gap-2.5 text-[10px] font-bold text-gray-400 dark:text-gray-500">
-        <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#ff385c]"></span> Airbnb</div>
-        <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#003580]"></span> Booking</div>
-        <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#FFC400]"></span> Expedia</div>
-        <div class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#10b981]"></span> Direct</div>
-      </div>
-    </div>
-
-    <!-- Controls -->
-    <div class="flex items-center gap-1.5">
-
-      <!-- Month Nav Group -->
-      <div
-        class="flex items-center bg-white dark:bg-[#1c2936] rounded-lg border border-gray-200 dark:border-[#324d67] p-0.5 shadow-sm">
-        <button (click)="changeMonth(-1)"
-          class="w-7 h-7 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#253545] rounded-md transition-colors text-gray-500 dark:text-gray-400">
-          <span class="material-symbols-outlined text-[16px]">chevron_left</span>
+<div class="flex flex-col h-[calc(100vh-5rem)] lg:h-[calc(100vh-3rem)] space-y-4">
+  <!-- Toolbar -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white tracking-tight">{{ i18n.t('calendar') }}</h1>
+      <div class="flex items-center gap-1 ml-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
+        <button type="button" (click)="shiftMonth(-1)" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300" aria-label="Previous month">
+          <span class="material-symbols-outlined text-[18px] block">chevron_left</span>
         </button>
-        <div class="px-2 font-bold text-xs min-w-[90px] text-center text-[#111418] dark:text-white select-none">
-          {{ formattedMonth() }}
-        </div>
-        <button (click)="changeMonth(1)"
-          class="w-7 h-7 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#253545] rounded-md transition-colors text-gray-500 dark:text-gray-400">
-          <span class="material-symbols-outlined text-[16px]">chevron_right</span>
-        </button>
-
-        <div class="w-px h-5 bg-gray-200 dark:bg-[#324d67] mx-0.5"></div>
-
-        <button (click)="goToToday()"
-          class="h-7 px-2.5 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-[#253545] rounded-md transition-colors text-xs font-bold text-gray-600 dark:text-gray-300">
-          Today
+        <span class="px-2 text-xs font-semibold text-slate-900 dark:text-white capitalize min-w-[120px] text-center">{{ monthLabel() }}</span>
+        <button type="button" (click)="shiftMonth(1)" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300" aria-label="Next month">
+          <span class="material-symbols-outlined text-[18px] block">chevron_right</span>
         </button>
       </div>
-
-      <!-- New Booking -->
-      <button (click)="openBookingModal()"
-        class="h-8 px-3 bg-primary hover:bg-blue-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm shadow-primary/25 active:scale-[0.97] flex items-center gap-1.5">
-        <span class="material-symbols-outlined text-[16px]">add</span>
-        New Booking
+      <button type="button" (click)="goToday()" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
+        {{ i18n.t('today') }}
       </button>
-
-      <!-- Fullscreen Toggle -->
-      <button (click)="toggleFullscreen()"
-        class="w-8 h-8 flex items-center justify-center bg-white dark:bg-[#1c2936] border border-gray-200 dark:border-[#324d67] rounded-lg hover:bg-gray-100 dark:hover:bg-[#253545] transition-colors text-gray-500 dark:text-gray-400"
-        [title]="isFullscreen() ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'">
-        <span class="material-symbols-outlined text-[16px]">{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen'
-          }}</span>
-      </button>
-
-      @if (isFullscreen()) {
-      <span class="text-[10px] text-gray-400 font-medium hidden md:inline ml-0.5">Esc to exit</span>
-      }
     </div>
+
+    <button
+      type="button"
+      (click)="openNew()"
+      class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 flex items-center gap-1.5"
+    >
+      <span class="material-symbols-outlined text-[16px]">add</span>
+      {{ i18n.t('newBooking') }}
+    </button>
   </div>
 
-  <!-- Calendar Container -->
-  <div
-    class="flex-1 bg-white dark:bg-[#1c2936] rounded-xl border border-gray-200 dark:border-[#324d67] overflow-hidden flex flex-col shadow-sm">
-
-    <!-- Timeline Header -->
-    <div class="flex border-b border-gray-200 dark:border-[#324d67] bg-gray-50 dark:bg-[#111a22]">
-      <!-- Sticky Corner -->
-      <div
-        class="w-48 flex-shrink-0 p-4 font-bold text-gray-500 uppercase text-xs border-r border-gray-200 dark:border-[#324d67] bg-gray-50 dark:bg-[#111a22] z-20">
-        Unit / Property
+  <!-- Grid -->
+  <div class="flex-1 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-auto">
+    @if (groups().length === 0) {
+      <div class="h-full flex flex-col items-center justify-center p-10 text-center text-slate-400">
+        <span class="material-symbols-outlined text-4xl mb-2">calendar_month</span>
+        <p class="text-sm font-medium text-slate-600 dark:text-slate-300">{{ i18n.t('emptyTitle') }}</p>
       </div>
-
-      <!-- Days Row -->
-      <div #headerScroll class="flex-1 overflow-hidden relative">
-        <div class="flex">
-          @for (day of currentMonthDays(); track day.dayNum) {
-          <div
-            class="flex-shrink-0 flex flex-col items-center justify-center border-r border-gray-100 dark:border-[#324d67] h-14"
-            [style.width.px]="cellWidth" [class.bg-blue-50]="day.isToday" [class.dark:bg-blue-900/20]="day.isToday"
-            [class.bg-gray-100]="day.isWeekend && !day.isToday"
-            [class.dark:bg-[#18232e]]="day.isWeekend && !day.isToday">
-            <span class="text-[10px] uppercase font-bold text-gray-400">{{ day.dayName }}</span>
-            <span class="text-sm font-bold mt-0.5 w-6 h-6 flex items-center justify-center rounded-full"
-              [class.bg-primary]="day.isToday" [class.text-white]="day.isToday" [class.text-[#111418]]="!day.isToday"
-              [class.dark:text-white]="!day.isToday">
-              {{ day.dayNum }}
-            </span>
+    } @else {
+      <div class="min-w-max">
+        <!-- Header Row -->
+        <div class="flex sticky top-0 z-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+          <div class="w-48 shrink-0 sticky left-0 z-30 bg-white dark:bg-slate-900 px-4 py-3 border-r border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500">
+            {{ i18n.t('units') }}
           </div>
-          }
-        </div>
-      </div>
-    </div>
-
-    <!-- Scrollable Body -->
-    <div #bodyScroll class="flex-1 overflow-y-auto overflow-x-auto relative">
-      <div class="min-w-max pb-20">
-
-        @for (group of calendarGroups(); track group.name) {
-
-        <!-- Group Header Row -->
-        <div
-          class="flex border-b border-gray-200 dark:border-[#324d67] bg-gray-50 dark:bg-[#1c2936] hover:bg-gray-100 dark:hover:bg-[#253545] transition-colors cursor-pointer group/header"
-          (click)="toggleGroup(group.name)">
-          <!-- Sticky Header -->
-          <div
-            class="w-48 flex-shrink-0 px-4 py-2 flex items-center justify-between border-r border-gray-200 dark:border-[#324d67] sticky left-0 z-10 bg-gray-50 dark:bg-[#1c2936] group-hover/header:bg-gray-100 dark:group-hover/header:bg-[#253545]">
-            <div class="flex items-center gap-2 overflow-hidden">
-              <span class="material-symbols-outlined text-[18px] text-yellow-500">folder</span>
-              <span class="font-bold text-xs uppercase text-gray-700 dark:text-gray-200 truncate">{{ group.name
-                }}</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <span
-                class="text-[10px] bg-gray-200 dark:bg-[#111a22] text-gray-600 dark:text-gray-400 px-1.5 rounded font-bold">{{
-                group.units.length }}</span>
-              <span class="material-symbols-outlined text-[18px] text-gray-400 transition-transform duration-200"
-                [class.-rotate-90]="!group.expanded">expand_more</span>
-            </div>
-          </div>
-
-          <!-- Timeline Grid for Group (Visual filler) -->
-          <div class="flex relative opacity-30">
-            @for (day of currentMonthDays(); track day.dayNum) {
-            <div class="flex-shrink-0 border-r border-gray-300 dark:border-[#324d67] h-10" [style.width.px]="cellWidth">
-            </div>
-            }
-          </div>
-        </div>
-
-        <!-- Units Rows -->
-        @if (group.expanded) {
-        @for (unit of group.units; track unit.id) {
-        <div
-          class="flex border-b border-gray-100 dark:border-[#324d67] relative group hover:bg-gray-50 dark:hover:bg-[#253545] transition-colors">
-
-          <!-- Fixed Column (Sticky) - Unit Name -->
-          <div (click)="navigateToProperty(unit.id)"
-            class="w-48 flex-shrink-0 p-3 pl-8 flex flex-col justify-center border-r border-gray-200 dark:border-[#324d67] bg-white dark:bg-[#1c2936] group-hover:bg-gray-50 dark:group-hover:bg-[#253545] sticky left-0 z-10 transition-colors cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/10">
-            <div
-              class="font-bold text-sm text-[#111418] dark:text-white truncate group-hover:text-primary transition-colors"
-              title="{{ unit.name }}">
-              {{ unit.name }}
-            </div>
-          </div>
-
-          <!-- Grid Cells -->
-          <div class="flex relative">
-            <!-- Background Grid -->
-            @for (day of currentMonthDays(); track day.dayNum) {
-            <div
-              class="flex-shrink-0 border-r border-gray-100 dark:border-[#324d67] h-16 cursor-crosshair hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors"
-              [style.width.px]="cellWidth" [class.bg-blue-50]="day.isToday" [class.dark:bg-blue-900/10]="day.isToday"
-              [class.bg-gray-50]="day.isWeekend && !day.isToday"
-              [class.dark:bg-[#18232e]]="day.isWeekend && !day.isToday" (click)="openBookingModal(unit.id, day.date)"
-              title="Click to book {{ unit.name }} for {{ day.date | date:'mediumDate' }}"></div>
-            }
-
-            <!-- Booking Bars Layer -->
-            <div class="absolute inset-0 top-2 bottom-2 pointer-events-none">
-              @for (item of getVisibleBookings(unit.id); track item.booking.id) {
+          <div class="flex">
+            @for (d of days(); track d.day) {
               <div
-                class="absolute top-1 bottom-1 rounded-md shadow-sm border border-white/10 flex items-center px-2 overflow-hidden pointer-events-auto cursor-pointer hover:brightness-110 transition-all z-0"
-                [ngClass]="item.colorClass" [ngStyle]="item.style"
-                title="{{ item.booking.guestName }} ({{ item.booking.source }})"
-                (click)="navigateToClient(item.booking)">
-                @if (item.booking.source !== 'blocked') {
-                <span class="text-[10px] font-bold truncate">{{ item.booking.guestName }}</span>
-                } @else {
-                <span class="material-symbols-outlined text-[14px]">block</span>
+                class="shrink-0 flex flex-col items-center justify-center py-2 border-r border-slate-100 dark:border-slate-800 text-[11px]"
+                [style.width.px]="cellWidth"
+                [class.bg-blue-50]="d.isToday"
+                [class.dark:bg-blue-950/40]="d.isToday"
+                [class.bg-slate-50]="!d.isToday && d.isWeekend"
+                [class.dark:bg-slate-800/30]="!d.isToday && d.isWeekend"
+              >
+                <span class="text-slate-400 font-medium">{{ d.label }}</span>
+                <span class="font-bold mt-0.5" [class.text-blue-600]="d.isToday" [class.text-slate-700]="!d.isToday" [class.dark:text-slate-200]="!d.isToday">{{ d.day }}</span>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Group & Unit Rows -->
+        @for (group of groups(); track group.id) {
+          <div class="bg-slate-50/80 dark:bg-slate-800/40 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-100 dark:border-slate-800 sticky left-0">
+            {{ group.name }}
+          </div>
+
+          @for (unit of group.units; track unit.id) {
+            <div class="flex border-b border-slate-100 dark:border-slate-800 h-12 relative hover:bg-slate-50/40 dark:hover:bg-slate-800/20">
+              <div class="w-48 shrink-0 sticky left-0 z-10 bg-white dark:bg-slate-900 px-4 flex items-center border-r border-slate-200 dark:border-slate-800">
+                <span class="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">{{ unit.name }}</span>
+              </div>
+
+              <div class="relative flex" [style.width.px]="gridWidthPx()">
+                @for (d of days(); track d.day) {
+                  <button
+                    type="button"
+                    (click)="openNew(unit.id, d.date)"
+                    class="shrink-0 h-full border-r border-slate-100 dark:border-slate-800 hover:bg-blue-50/60 dark:hover:bg-blue-950/30 transition-colors"
+                    [style.width.px]="cellWidth"
+                    [class.bg-blue-50/30]="d.isToday"
+                    [class.bg-slate-50/40]="!d.isToday && d.isWeekend"
+                    [class.dark:bg-slate-800/20]="!d.isToday && d.isWeekend"
+                    [attr.aria-label]="'Book ' + unit.name + ' on ' + d.day"
+                  ></button>
+                }
+
+                @for (item of bookingsByUnit().get(unit.id) || []; track item.booking.id) {
+                  <button
+                    type="button"
+                    (click)="openEdit(item.booking)"
+                    class="absolute top-1.5 bottom-1.5 rounded-lg px-2 text-left text-[11px] font-semibold truncate shadow-sm hover:opacity-90 transition-opacity z-[5]"
+                    [class]="item.colorClass"
+                    [style.left.px]="item.leftPx"
+                    [style.width.px]="item.widthPx"
+                    [title]="(item.booking.guestName || item.booking.source) + ' (' + item.booking.status + ')'"
+                  >
+                    {{ item.booking.source === 'blocked' ? 'Blocked' : (item.booking.guestName || item.booking.source) }}
+                  </button>
                 }
               </div>
-              }
             </div>
-          </div>
-
-        </div>
-        }
-        }
+          }
         }
       </div>
-    </div>
+    }
+  </div>
+
+  <!-- Legend -->
+  <div class="flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>Direct</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Airbnb</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-700"></span>Booking.com</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Expedia</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>Blocked</span>
   </div>
 </div>
 
-<!-- New Booking Modal -->
+<!-- Booking Modal -->
 @if (isModalOpen()) {
-<div
-  class="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in fixed">
-  <div
-    class="bg-white dark:bg-[#1c2936] w-full max-w-lg rounded-xl shadow-2xl border border-gray-200 dark:border-[#324d67] overflow-hidden flex flex-col max-h-[90vh]">
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">
+          {{ editingId() ? i18n.t('edit') : i18n.t('newBooking') }}
+        </h2>
+        <button type="button" (click)="isModalOpen.set(false)" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
 
-    <!-- Modal Header -->
-    <div
-      class="px-6 py-4 border-b border-gray-200 dark:border-[#324d67] flex items-center justify-between bg-gray-50 dark:bg-[#111a22]">
-      <h3 class="text-lg font-bold text-[#111418] dark:text-white flex items-center gap-2">
-        <span class="material-symbols-outlined text-green-600">calendar_add_on</span>
-        {{ editingBookingId() ? 'Edit Booking' : 'New Booking' }}
-      </h3>
-      <button (click)="closeBookingModal()"
-        class="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors">
-        <span class="material-symbols-outlined">close</span>
-      </button>
-    </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.t('units') }}</label>
+          <select [ngModel]="form().unitId" (ngModelChange)="patchForm('unitId', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+            @for (g of portfolio.portfolio(); track g.id) {
+              <optgroup [label]="g.name">
+                @for (u of g.units; track u.id) {
+                  <option [value]="u.id">{{ u.name }}</option>
+                }
+              </optgroup>
+            }
+          </select>
+        </div>
 
-    <!-- Modal Body -->
-    <div class="p-6 overflow-y-auto space-y-5">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Заезд' : 'Check-in' }}</label>
+            <input type="date" [ngModel]="form().startDate" (ngModelChange)="patchForm('startDate', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Выезд' : 'Check-out' }}</label>
+            <input type="date" [ngModel]="form().endDate" (ngModelChange)="patchForm('endDate', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+          </div>
+        </div>
 
-      <!-- Booking Details Section -->
-      <div class="space-y-4">
-        <h4
-          class="text-xs font-bold text-gray-400 uppercase tracking-widest border-b border-gray-200 dark:border-[#324d67] pb-1">
-          Booking Details</h4>
-
-        <div class="space-y-1.5">
-          <label for="booking-unit" class="text-xs font-bold text-gray-500 uppercase">Unit</label>
-          <select id="booking-unit" name="unitId" [ngModel]="bookingForm().unitId"
-            (ngModelChange)="bookingForm().unitId = $event"
-            class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary">
-            @for (group of calendarGroups(); track group.name) {
-            <optgroup [label]="group.name">
-              @for (u of group.units; track u.id) {
-              <option [value]="u.id">{{ u.name }}</option>
+        @if (portfolio.clients().length > 0 && !editingId()) {
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Выбрать существующего гостя' : 'Pick existing guest' }}</label>
+            <select (change)="selectClient($any($event.target).value)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+              <option value="">—</option>
+              @for (c of portfolio.clients(); track c.id) {
+                <option [value]="c.id">{{ c.name }} ({{ c.phoneNumber }})</option>
               }
-            </optgroup>
+            </select>
+          </div>
+        }
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Имя гостя' : 'Guest Name' }}</label>
+            <input type="text" [ngModel]="form().guestName" (ngModelChange)="patchForm('guestName', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Телефон' : 'Phone' }}</label>
+            <input type="text" [ngModel]="form().guestPhone" (ngModelChange)="patchForm('guestPhone', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Канал' : 'Source' }}</label>
+            <select [ngModel]="form().source" (ngModelChange)="patchForm('source', $event)" class="w-full h-9 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs">
+              <option value="direct">Direct</option>
+              <option value="airbnb">Airbnb</option>
+              <option value="booking">Booking.com</option>
+              <option value="expedia">Expedia</option>
+              <option value="blocked">Blocked</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Статус' : 'Status' }}</label>
+            <select [ngModel]="form().status" (ngModelChange)="patchForm('status', $event)" class="w-full h-9 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs">
+              <option value="confirmed">confirmed</option>
+              <option value="pending">pending</option>
+              <option value="checked_in">checked_in</option>
+              <option value="checked_out">checked_out</option>
+              <option value="cancelled">cancelled</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Сумма' : 'Price' }} ({{ symbol() }})</label>
+            <input type="number" min="0" [ngModel]="form().price" (ngModelChange)="patchForm('price', +$event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Ответственный за уборку' : 'Cleaner' }}</label>
+          <select [ngModel]="form().assignedCleanerId" (ngModelChange)="patchForm('assignedCleanerId', $event)" class="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm">
+            <option value="">—</option>
+            @for (s of portfolio.staff(); track s.id) {
+              <option [value]="s.id">{{ s.name }} ({{ s.role }})</option>
             }
           </select>
         </div>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div class="space-y-1.5">
-            <label for="booking-start" class="text-xs font-bold text-gray-500 uppercase">Check-in</label>
-            <input id="booking-start" name="startDate" type="date" [ngModel]="bookingForm().startDate"
-              (ngModelChange)="bookingForm().startDate = $event"
-              class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary">
-          </div>
-          <div class="space-y-1.5">
-            <label for="booking-end" class="text-xs font-bold text-gray-500 uppercase">Check-out</label>
-            <input id="booking-end" name="endDate" type="date" [ngModel]="bookingForm().endDate"
-              (ngModelChange)="bookingForm().endDate = $event"
-              class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary">
-          </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1">{{ i18n.lang() === 'ru' ? 'Заметка' : 'Notes' }}</label>
+          <textarea rows="2" [ngModel]="form().description" (ngModelChange)="patchForm('description', $event)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm resize-none"></textarea>
         </div>
 
-        <div class="space-y-1.5">
-          <label for="booking-price" class="text-xs font-bold text-gray-500 uppercase">Total Price</label>
-          <div class="relative">
-            <span class="absolute left-3 top-2 text-gray-500">$</span>
-            <input id="booking-price" name="price" type="number" [ngModel]="bookingForm().price"
-              (ngModelChange)="bookingForm().price = $event"
-              class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md pl-7 pr-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary"
-              placeholder="0.00">
-          </div>
-        </div>
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="booking-notes" class="text-xs font-bold text-gray-500 uppercase">Notes / Description</label>
-        <textarea id="booking-notes" name="notes" [ngModel]="bookingForm().notes"
-          (ngModelChange)="bookingForm().notes = $event"
-          class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary h-20 resize-none"
-          placeholder="Add booking notes..."></textarea>
-      </div>
-
-      <!-- Client Section -->
-      <div class="space-y-4">
-        <h4
-          class="text-xs font-bold text-gray-400 uppercase tracking-widest border-b border-gray-200 dark:border-[#324d67] pb-1">
-          Client Information</h4>
-
-        <!-- Toggle New/Existing -->
-        <div class="flex bg-gray-100 dark:bg-[#111a22] rounded-lg p-1">
-          <button (click)="isNewClient.set(false)" class="flex-1 py-1.5 rounded-md text-xs font-bold transition-all"
-            [class.bg-white]="!isNewClient()" [class.shadow-sm]="!isNewClient()" [class.text-primary]="!isNewClient()"
-            [class.dark:bg-[#253545]]="!isNewClient()" [class.text-gray-500]="isNewClient()">Existing Client</button>
-          <button (click)="isNewClient.set(true)" class="flex-1 py-1.5 rounded-md text-xs font-bold transition-all"
-            [class.bg-white]="isNewClient()" [class.shadow-sm]="isNewClient()" [class.text-primary]="isNewClient()"
-            [class.dark:bg-[#253545]]="isNewClient()" [class.text-gray-500]="!isNewClient()">Create New</button>
-        </div>
-
-        @if (!isNewClient()) {
-        <div class="space-y-1.5 animate-fade-in">
-          <label for="client-select" class="text-xs font-bold text-gray-500 uppercase">Select Client</label>
-          <select id="client-select" name="clientId" [ngModel]="selectedClientId()"
-            (ngModelChange)="onClientSelect($event)"
-            class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary">
-            <option value="" disabled>Search client...</option>
-            @for (c of availableClients(); track c.id) {
-            <option [value]="c.id">{{ c.name }} ({{ c.phoneNumber }})</option>
-            }
-          </select>
-          <p class="text-[10px] text-gray-400">Select an existing client from your database.</p>
-        </div>
-        } @else {
-        <div class="space-y-3 animate-fade-in">
-          <div class="space-y-1.5">
-            <label for="client-name" class="text-xs font-bold text-gray-500 uppercase">Full Name</label>
-            <input id="client-name" name="clientName" type="text" [ngModel]="newClientForm().name"
-              (ngModelChange)="newClientForm().name = $event"
-              class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary"
-              placeholder="e.g. John Doe">
-          </div>
-          <div class="grid grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <label for="client-phone" class="text-xs font-bold text-gray-500 uppercase">Phone</label>
-              <input id="client-phone" name="clientPhone" type="text" [ngModel]="newClientForm().phone"
-                (ngModelChange)="newClientForm().phone = $event"
-                class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary"
-                placeholder="+1234567890">
-            </div>
-            <div class="space-y-1.5">
-              <label for="client-email" class="text-xs font-bold text-gray-500 uppercase">Email (Optional)</label>
-              <input id="client-email" name="clientEmail" type="email" [ngModel]="newClientForm().email"
-                (ngModelChange)="newClientForm().email = $event"
-                class="w-full bg-gray-50 dark:bg-[#111a22] border border-gray-200 dark:border-[#324d67] rounded-md px-3 py-2 text-sm text-[#111418] dark:text-white focus:ring-1 focus:ring-primary"
-                placeholder="john@example.com">
-            </div>
-          </div>
-        </div>
+        @if (!editingId() && form().source !== 'blocked') {
+          <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" [ngModel]="createCleaningTask()" (ngModelChange)="createCleaningTask.set($event)" class="rounded border-slate-300 text-blue-600" />
+            <span>{{ i18n.lang() === 'ru' ? 'Автоматически создать задачу на уборку к выезду' : 'Create checkout cleaning request automatically' }}</span>
+          </label>
         }
       </div>
 
-    </div>
-
-    <!-- Modal Footer -->
-    <div
-      class="px-6 py-4 bg-gray-50 dark:bg-[#111a22] border-t border-gray-200 dark:border-[#324d67] flex justify-end gap-3">
-      <button (click)="closeBookingModal()"
-        class="px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-[#253545] rounded-lg transition-colors">Cancel</button>
-      <button (click)="saveBooking()"
-        class="px-6 py-2 text-sm font-bold text-white bg-primary hover:bg-blue-600 rounded-lg shadow-lg shadow-primary/25 transition-colors">
-        {{ editingBookingId() ? 'Save Changes' : 'Create Booking' }}
-      </button>
+      <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+        @if (editingId()) {
+          <button type="button" (click)="deleteCurrent()" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40">
+            {{ i18n.t('delete') }}
+          </button>
+        } @else {
+          <span></span>
+        }
+        <div class="flex items-center gap-2">
+          <button type="button" (click)="isModalOpen.set(false)" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800">
+            {{ i18n.t('cancel') }}
+          </button>
+          <button type="button" (click)="save()" [disabled]="isSaving()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 disabled:opacity-50">
+            {{ i18n.t('save') }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
-</div>
 }

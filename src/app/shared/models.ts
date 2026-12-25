@@ -1,24 +1,17 @@
-/**
- * Shared domain models / DTOs for Apartel PMS.
- * Use these types for API contracts when connecting to a backend.
- */
+export type CurrencyCode = 'USD' | 'EUR' | 'ILS' | 'UAH';
 
-export interface AppNotification {
-  id: string;
-  title: string;
-  message: string;
-  timestamp: Date;
-  type: 'info' | 'success' | 'alert';
-  /** Optional payload for notification handlers (action, date, unitId, pendingClient, phone, etc.). */
-  data?: Record<string, unknown>;
-}
+export type RequestType = 'inquiry' | 'cleaning' | 'maintenance' | 'checkin' | 'other';
+export type RequestStatus = 'open' | 'in_progress' | 'resolved' | 'archived';
+export type RequestPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type RequestSource = 'manual' | 'telegram' | 'booking' | 'ota';
 
 export interface Tenant {
   id: string;
   name: string;
-  plan: 'Free' | 'Pro' | 'Enterprise';
-  status: 'Active' | 'Past_Due';
+  plan: string;
+  status: string;
   maxUnits: number;
+  defaultCurrency: CurrencyCode;
   features: {
     staffBot: boolean;
     multiCalendar: boolean;
@@ -28,6 +21,7 @@ export interface Tenant {
 
 export interface PropertyUnit {
   id: string;
+  groupId?: string;
   name: string;
   internalName: string;
   officialAddress: string;
@@ -39,7 +33,7 @@ export interface PropertyUnit {
   status: 'Active' | 'Maintenance';
   airbnbListingId?: string;
   bookingListingId?: string;
-  assignedCleanerId?: string;
+  assignedCleanerId?: string | null;
   photos: string[];
 }
 
@@ -51,6 +45,9 @@ export interface PropertyGroup {
   isMerge?: boolean;
 }
 
+export type BookingSource = 'airbnb' | 'booking' | 'expedia' | 'direct' | 'blocked';
+export type BookingStatus = 'confirmed' | 'pending' | 'checked_in' | 'checked_out' | 'cancelled';
+
 export interface Booking {
   id: string;
   unitId: string;
@@ -58,12 +55,18 @@ export interface Booking {
   guestPhone: string;
   startDate: Date;
   endDate: Date;
-  source: 'airbnb' | 'booking' | 'expedia' | 'direct' | 'blocked';
-  status: 'confirmed' | 'pending' | 'cancelled';
+  source: BookingSource;
+  status: BookingStatus;
   price?: number;
   createdAt: Date;
-  assignedCleanerId?: string;
-  description?: string;
+  assignedCleanerId?: string | null;
+  description?: string | null;
+}
+
+export interface ChatAttachment {
+  name: string;
+  type: string;
+  size: number;
 }
 
 export interface ChatMessage {
@@ -72,7 +75,8 @@ export interface ChatMessage {
   sender: 'client' | 'staff' | 'bot' | 'agent';
   timestamp: Date;
   status?: 'sent' | 'delivered' | 'read' | 'sending' | 'failed';
-  platform?: 'whatsapp' | 'telegram';
+  platform?: 'whatsapp' | 'telegram' | 'direct';
+  attachment?: ChatAttachment | null;
 }
 
 export interface Client {
@@ -83,8 +87,8 @@ export interface Client {
   address: string;
   country: string;
   avatar: string;
-  platform: 'whatsapp' | 'telegram';
-  platformId?: string;
+  platform: 'whatsapp' | 'telegram' | 'direct';
+  platformId?: string | null;
   status: 'New' | 'Replied' | 'Archived';
   lastActive: Date;
   createdAt: Date;
@@ -102,10 +106,28 @@ export interface Staff {
   phone: string;
   avatar: string;
   status: 'Active' | 'Inactive';
-  messages: ChatMessage[];
   unreadCount: number;
   online: boolean;
   lastActive: Date;
+}
+
+export interface ServiceRequest {
+  id: string;
+  tenantId: string;
+  type: RequestType;
+  status: RequestStatus;
+  priority: RequestPriority;
+  source: RequestSource;
+  title: string;
+  description?: string | null;
+  unitId?: string | null;
+  bookingId?: string | null;
+  clientId?: string | null;
+  assigneeId?: string | null;
+  dueDate?: Date | null;
+  resolvedAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface Transaction {
@@ -117,18 +139,32 @@ export interface Transaction {
   subCategory: string;
   description: string;
   amount: number;
-  currency: 'UAH' | 'USD' | 'EUR';
+  currency: CurrencyCode;
   type: 'income' | 'expense';
-  unitId?: string;
-  bookingId?: string;
+  unitId?: string | null;
+  bookingId?: string | null;
+}
+
+export interface TransactionSubCategory {
+  id: string;
+  categoryId: string;
+  name: string;
+}
+
+export interface TransactionCategory {
+  id: string;
+  name: string;
+  type: 'income' | 'expense';
+  subCategories: TransactionSubCategory[];
 }
 
 export interface InventoryItem {
   id: string;
+  categoryId?: string;
   name: string;
   quantity: number;
   price?: number;
-  unitId?: string;
+  unitId?: string | null;
 }
 
 export interface InventoryCategory {
@@ -170,11 +206,10 @@ export interface OtaConfig {
 }
 
 export interface AppSettings {
-  waStatus: 'connected' | 'disconnected' | 'qr_ready';
   autoDraft: boolean;
   tgBotToken: string;
   tgAdminGroupId: string;
   aiApiKey: string;
   aiSystemPrompt: string;
-  ragSensitivity: number;
+  defaultCurrency: CurrencyCode;
 }

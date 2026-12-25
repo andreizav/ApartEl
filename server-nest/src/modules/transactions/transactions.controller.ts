@@ -1,60 +1,113 @@
-import { Body, Controller, Get, Post, Param, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { TransactionsService } from './transactions.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { TenantId } from '../auth/user.decorator';
+import {
+  CategoryDto,
+  CreateSubCategoryDto,
+  CreateTransactionDto,
+  UpdateSubCategoryDto,
+  UpdateTransactionDto,
+} from './dto/transaction.dto';
 
 @Controller('transactions')
 @UseGuards(AuthGuard)
 export class TransactionsController {
-    constructor(private readonly transactionsService: TransactionsService) { }
+  constructor(private readonly transactionsService: TransactionsService) {}
 
-    @Get()
-    findAll(@TenantId() tenantId: string) {
-        return this.transactionsService.findAll(tenantId);
-    }
+  @Get()
+  findAll(@TenantId() tenantId: string) {
+    return this.transactionsService.findAll(tenantId);
+  }
 
-    @Post()
-    create(@TenantId() tenantId: string, @Body() tx: any) {
-        return this.transactionsService.create(tenantId, tx);
-    }
+  @Post()
+  create(@TenantId() tenantId: string, @Body() dto: CreateTransactionDto) {
+    return this.transactionsService.create(tenantId, dto);
+  }
 
-    @Get('categories')
-    getCategories(@TenantId() tenantId: string) {
-        return this.transactionsService.getCategories(tenantId);
-    }
+  @Patch(':id')
+  update(
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateTransactionDto,
+  ) {
+    return this.transactionsService.update(tenantId, id, dto);
+  }
 
-    @Post('categories')
-    createCategory(@TenantId() tenantId: string, @Body() data: { name: string; type: string }) {
-        return this.transactionsService.createCategory(tenantId, data);
-    }
+  @Delete(':id')
+  remove(@TenantId() tenantId: string, @Param('id') id: string) {
+    return this.transactionsService.remove(tenantId, id);
+  }
 
-    @Post('categories/:id/delete')
-    deleteCategory(@TenantId() tenantId: string, @Body() body: any, @Param('id') id?: string) {
-        return this.transactionsService.deleteCategory(tenantId, id || body.id);
-    }
+  @Get('categories')
+  getCategories(@TenantId() tenantId: string) {
+    return this.transactionsService.getCategories(tenantId);
+  }
 
-    @Post('subcategories')
-    createSubCategory(@TenantId() tenantId: string, @Body() data: { categoryId: string; name: string }) {
-        return this.transactionsService.createSubCategory(tenantId, data.categoryId, data.name);
-    }
+  @Post('categories')
+  createCategory(@TenantId() tenantId: string, @Body() dto: CategoryDto) {
+    return this.transactionsService.createCategory(tenantId, dto);
+  }
 
-    @Post('subcategories/:id/delete')
-    deleteSubCategory(@TenantId() tenantId: string, @Body() body: any, @Param('id') id?: string) {
-        return this.transactionsService.deleteSubCategory(tenantId, id || body.id);
-    }
+  @Patch('categories/:id')
+  updateCategory(
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: CategoryDto,
+  ) {
+    return this.transactionsService.updateCategory(
+      tenantId,
+      id,
+      dto.name,
+      dto.type,
+    );
+  }
 
-    @Post('categories/:id/update')
-    updateCategory(@TenantId() tenantId: string, @Param('id') id: string, @Body() body: { name: string; type: string }) {
-        return this.transactionsService.updateCategory(tenantId, id, body.name, body.type);
-    }
+  @Delete('categories/:id')
+  deleteCategory(@TenantId() tenantId: string, @Param('id') id: string) {
+    return this.transactionsService.deleteCategory(tenantId, id);
+  }
 
-    @Post('subcategories/:id/update')
-    updateSubCategory(@TenantId() tenantId: string, @Param('id') id: string, @Body() body: { name: string }) {
-        return this.transactionsService.updateSubCategory(tenantId, id, body.name);
-    }
+  @Post('subcategories')
+  createSubCategory(
+    @TenantId() tenantId: string,
+    @Body() dto: CreateSubCategoryDto,
+  ) {
+    return this.transactionsService.createSubCategory(
+      tenantId,
+      dto.categoryId,
+      dto.name,
+    );
+  }
 
-    @Post('sync-unit-income/:unitId')
-    syncUnitIncome(@TenantId() tenantId: string, @Param('unitId') unitId: string) {
-        return this.transactionsService.syncUnitIncome(tenantId, unitId);
-    }
+  @Patch('subcategories/:id')
+  updateSubCategory(
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateSubCategoryDto,
+  ) {
+    return this.transactionsService.updateSubCategory(tenantId, id, dto.name);
+  }
+
+  @Delete('subcategories/:id')
+  deleteSubCategory(@TenantId() tenantId: string, @Param('id') id: string) {
+    return this.transactionsService.deleteSubCategory(tenantId, id);
+  }
+
+  @Post('sync-unit-income/:unitId')
+  syncUnitIncome(
+    @TenantId() tenantId: string,
+    @Param('unitId') unitId: string,
+  ) {
+    return this.transactionsService.syncUnitIncome(tenantId, unitId);
+  }
 }

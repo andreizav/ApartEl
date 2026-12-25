@@ -1,30 +1,49 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ClientsService } from './clients.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { TenantId } from '../auth/user.decorator';
+import { CreateClientDto, UpdateClientDto } from './dto/client.dto';
 
 @Controller('clients')
 @UseGuards(AuthGuard)
 export class ClientsController {
-    constructor(private readonly clientsService: ClientsService) { }
+  constructor(private readonly clientsService: ClientsService) {}
 
-    @Get()
-    findAll(@TenantId() tenantId: string) {
-        return this.clientsService.findAll(tenantId);
-    }
+  @Get()
+  findAll(@TenantId() tenantId: string) {
+    return this.clientsService.findAll(tenantId);
+  }
 
-    @Post()
-    create(@TenantId() tenantId: string, @Body() client: any) {
-        return this.clientsService.create(tenantId, client);
-    }
+  @Post()
+  create(@TenantId() tenantId: string, @Body() dto: CreateClientDto) {
+    return this.clientsService.create(tenantId, dto);
+  }
 
-    @Patch(':phone')
-    update(@TenantId() tenantId: string, @Param('phone') phone: string, @Body() updates: any) {
-        return this.clientsService.update(tenantId, phone, updates);
-    }
+  @Patch(':id')
+  update(
+    @TenantId() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateClientDto,
+  ) {
+    return this.clientsService.update(tenantId, id, dto);
+  }
 
-    @Delete(':phone')
-    remove(@TenantId() tenantId: string, @Param('phone') phone: string) {
-        return this.clientsService.remove(tenantId, phone);
-    }
+  @Post(':id/read')
+  markRead(@TenantId() tenantId: string, @Param('id') id: string) {
+    return this.clientsService.markRead(tenantId, id);
+  }
+
+  @Delete(':id')
+  remove(@TenantId() tenantId: string, @Param('id') id: string) {
+    return this.clientsService.remove(tenantId, id);
+  }
 }

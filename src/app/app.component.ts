@@ -1,32 +1,15 @@
-import { Component, OnInit, inject } from '@angular/core';
-import { Router, RouterOutlet } from '@angular/router';
-import { ApiService } from './shared/api.service';
-import { AuthTokenService } from './shared/auth-token.service';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
+import { ToastContainerComponent } from './shared/toast-container.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet],
-  templateUrl: './app.component.html',
-  styleUrls: []
+  imports: [RouterOutlet, ToastContainerComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <router-outlet />
+    <app-toast-container />
+  `,
 })
-export class AppComponent implements OnInit {
-  private apiService = inject(ApiService);
-  private tokenService = inject(AuthTokenService);
-  private router = inject(Router);
-
-  ngOnInit() {
-    const token = this.tokenService.getToken();
-    if (token) {
-      this.apiService.loadBootstrap().subscribe({
-        next: () => {
-          const url = this.router.url;
-          if (url === '/' || url === '' || url === '#/' || url.endsWith('#/')) {
-            this.router.navigate(['/dashboard']);
-          }
-        },
-        error: () => this.tokenService.clear()
-      });
-    }
-  }
-}
+export class AppComponent {}
