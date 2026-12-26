@@ -22,4 +22,4 @@ Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40
 ## Next Atomic Step
 1. Owner decides about deploying v2 to the NUC (now it runs the refactored v1); back up the `apartel` schema first.
 2. Connect a real Telegram bot and one real Airbnb or Booking calendar, then check both directions.
-3. About 30 old pull requests by bots (Bolt, Jules) target removed code: close them after the owner agrees.
+3. 132 open pull requests by bots (Bolt, Jules, February to July 2026) target removed code: close them after the owner agrees.
