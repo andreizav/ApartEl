@@ -17,9 +17,9 @@ Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40
 - Airbnb and Booking have no open API: calendars by iCal, names and prices from their reports.
 - iCal links given out and WhatsApp Cloud need a public https address; the NUC is reachable only at home.
 - WhatsApp by QR is unofficial: a number may be blocked for mass messages.
-- On the NUC the local model runs on the Mac: `LOCAL_AI_URL` and `LOCAL_AI_KEY` have to be set in the project environment.
+- On the NUC the local model runs on the Mac: `LOCAL_AI_URL` and `LOCAL_AI_KEY` are set in the project environment; it answers only while the Mac is on.
 
 ## Next Atomic Step
-1. Deploy v2 to the NUC (approved by the owner 2026-12-26; not done yet, it needs the Servel admin sign-in). Backup: `/srv/backups/apartel-before-v2-20261226.dump`, previous image: `servel-proj-apartel:before-v2`. Set `LOCAL_AI_URL` and `LOCAL_AI_KEY` first.
+1. v2 runs on the NUC since 2026-12-26 (`https://apartel.servel.local`, health OK, records kept). Way back: image `servel-proj-apartel:before-v2` together with the newest `/srv/backups/apartel-before-v2-*.dump`.
 2. Connect a real Telegram bot and one real Airbnb or Booking calendar, then check both directions.
 3. The 132 old pull requests by bots were closed on 2026-12-26; their branches are still on GitHub.
