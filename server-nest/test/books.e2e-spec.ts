@@ -1,4 +1,7 @@
 import * as XLSX from 'xlsx';
+import { PrismaService } from '../src/shared/prisma.service';
+import { FilesService } from '../src/shared/files.service';
+import { ImportsService } from '../src/modules/imports/imports.service';
 import { Session, World, until } from './harness';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
@@ -141,6 +144,28 @@ describe('management books', () => {
       { plan: 18, fact: 20, file: false },
       { plan: null, fact: 30, file: true },
     ]);
+  });
+
+  it('does not let a second server overwrite an upload that is already saved', async () => {
+    const o = await w.owner();
+    const j = await load(o, 'Costs 2024.xlsx', main);
+    await save(o, j.id);
+    const db = w.app.get(PrismaService).importJob;
+    const files = w.app.get(FilesService);
+    const read = files.read.bind(files);
+    const { summary } = await db.findUniqueOrThrow({ where: { id: j.id } });
+    await db.update({ where: { id: j.id }, data: { status: 'reading' } });
+    // The other server finishes while this one is still opening the file.
+    const spy = jest.spyOn(files, 'read').mockImplementationOnce(async (...args) => {
+      await db.update({ where: { id: j.id }, data: { status: 'done' } });
+      return read(...args);
+    });
+    const imports = w.app.get(ImportsService);
+    await imports['process'](j.id);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(await db.findUniqueOrThrow({ where: { id: j.id } })).toMatchObject({ status: 'done', summary });
+    await o.post(`/imports/${j.id}/undo`).expect(201);
   });
 
   it('keeps reports of one workspace from another and from cleaners', async () => {

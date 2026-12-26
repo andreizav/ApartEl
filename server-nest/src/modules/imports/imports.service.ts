@@ -113,6 +113,12 @@ export const Rename = z.object({
 export type Rename = z.infer<typeof Rename>;
 export const Recurrency = z.object({ currency: zCurrency });
 
+/**
+ * While a new version starts, two servers may read one file. The later one must not touch
+ * an upload that a person has already checked or saved.
+ */
+const UNREAD = { status: { in: ['queued', 'reading'] } };
+
 @Injectable()
 export class ImportsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ImportsService.name);
@@ -233,7 +239,7 @@ export class ImportsService implements OnApplicationBootstrap {
             : JSON.stringify(['Не удалось разобрать файл', 'The file could not be read']);
         if (!(error instanceof AppError)) this.logger.error(`Import ${id}: ${errorText(error)}`);
         const j = await this.prisma.importJob
-          .updateManyAndReturn({ where: { id }, data: { status: 'failed', error: text } })
+          .updateManyAndReturn({ where: { id, ...UNREAD }, data: { status: 'failed', error: text } })
           .catch(() => []);
         if (j[0]) this.events.emit(j[0].tenantId, 'imports', id);
       }
@@ -243,10 +249,10 @@ export class ImportsService implements OnApplicationBootstrap {
 
   private async process(id: string) {
     const job = await this.prisma.importJob.findUnique({ where: { id }, include: { tenant: true } });
-    if (!job || job.status === 'done') return;
+    if (!job || !UNREAD.status.in.includes(job.status)) return;
     const { tenant } = job;
     const step = async (progress: number) => {
-      await this.prisma.importJob.updateMany({ where: { id }, data: { status: 'reading', progress } });
+      await this.prisma.importJob.updateMany({ where: { id, ...UNREAD }, data: { status: 'reading', progress } });
       this.events.emit(tenant.id, 'imports', id);
     };
     await step(5);
@@ -328,7 +334,7 @@ export class ImportsService implements OnApplicationBootstrap {
     );
     if (!rows.length) throw badRequest('В файле не нашлось понятных строк', 'No usable rows were found in the file');
     await this.prisma.importJob.updateMany({
-      where: { id },
+      where: { id, ...UNREAD },
       data: {
         status: 'review',
         progress: 100,
@@ -1382,8 +1388,23 @@ export class ImportsService implements OnApplicationBootstrap {
         }
         for (const t of s.linked ?? []) {
           const have = await db.transaction.findFirst({ where: { id: t.id, tenantId } });
+          if (!have) continue;
           // The property, the building or the person may have been removed since then.
-          if (have) await db.transaction.update({ where: { id: t.id }, data: t.before }).catch(() => undefined);
+          const { unitId, groupId, staffId, workerId } = t.before;
+          const alive = async (person: string | null) =>
+            person && (await db.staff.findFirst({ where: { id: person, tenantId }, select: { id: true } })) ? person : null;
+          const unit = unitId ? await db.unit.findFirst({ where: { id: unitId, group: { tenantId } }, select: { id: true } }) : null;
+          const group = groupId ? await db.portfolioGroup.findFirst({ where: { id: groupId, tenantId }, select: { id: true } }) : null;
+          await db.transaction.update({
+            where: { id: t.id },
+            data: {
+              ...t.before,
+              unitId: unit?.id ?? null,
+              groupId: group?.id ?? null,
+              staffId: await alive(staffId),
+              workerId: await alive(workerId),
+            },
+          });
         }
         await db.budget.deleteMany({ where: { tenantId, importId: id } });
         for (const { id: plan, ...before } of s.plans ?? []) await db.budget.updateMany({ where: { id: plan, tenantId }, data: before });

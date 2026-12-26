@@ -9,7 +9,7 @@ Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40
 - **Database:** `scripts/migrate.mjs` upgrades databases made with `prisma db push` on the first start.
 
 ## Verification
-- `npm run verify` PASS: types, lint, builds, 79 unit and 32 end-to-end tests, migrations match the schema.
+- `npm run verify` PASS: types, lint, builds, 79 unit and 33 end-to-end tests, migrations match the schema.
 - Container (`docker build`) started with a copy of the older database under a role limited to its own schema: upgraded, records kept, `/api/health` OK.
 - Interface driven through a headless browser with the local model: Word table, photo of a table, receipt, assistant question and task card.
 - All ten real files went through upload, review, save and undo on a local database: P&L 28 of 28 amounts, both cash balances and the cleaning total match. The files are not in the repository.
