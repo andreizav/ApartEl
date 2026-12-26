@@ -1,82 +1,38 @@
-# ---------- Stage 1: Build Angular Frontend ----------
-FROM node:22-alpine AS frontend-build
+# ---------- Interface (Angular) ----------
+FROM node:24-alpine AS web
 WORKDIR /app
-
 COPY package.json package-lock.json ./
-RUN npm ci
-
-COPY angular.json tsconfig.json tailwind.config.js proxy.conf.json ./
-COPY index.html ./
+RUN npm ci --no-audit --no-fund
+COPY angular.json tsconfig.json tailwind.config.js index.html ./
+COPY public/ ./public/
 COPY src/ ./src/
+RUN npx ng build
 
-RUN npx ng build --configuration production
-
-# ---------- Stage 2: Build NestJS Backend ----------
-FROM node:22-alpine AS backend-build
+# ---------- Server (NestJS) ----------
+FROM node:24-alpine AS server
 WORKDIR /app/server-nest
-
-# Native build tools for bcrypt
-RUN apk add --no-cache python3 make g++
-
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-
 COPY server-nest/package.json server-nest/package-lock.json ./
-RUN npm ci
-
+RUN npm ci --no-audit --no-fund
 COPY server-nest/ ./
-RUN npx prisma generate
-RUN npm run build
+RUN npx prisma generate && npm run build && npm prune --omit=dev --no-audit --no-fund
 
-# ---------- Stage 3: Production Runtime ----------
-FROM node:22-alpine AS production
-WORKDIR /app
-
-# bcrypt and Puppeteer need these at runtime
-RUN apk add --no-cache \
-    libstdc++ \
-    chromium \
-    nss \
-    freetype \
-    harfbuzz \
-    ca-certificates \
-    ttf-freefont
-
-# Tell Puppeteer where to find Chromium
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-
-# Copy Angular build output
-COPY --from=frontend-build /app/dist ./dist
-
-# Copy NestJS build output and production dependencies
-COPY --from=backend-build /app/server-nest/dist ./server-nest/dist
-COPY --from=backend-build /app/server-nest/node_modules ./server-nest/node_modules
-COPY --from=backend-build /app/server-nest/package.json ./server-nest/package.json
-
-# Copy Prisma schema + generated client + config
-COPY --from=backend-build /app/server-nest/prisma ./server-nest/prisma
-COPY --from=backend-build /app/server-nest/prisma.config.ts ./server-nest/prisma.config.ts
-# prisma.config.ts reads the connection settings through this module
-COPY --from=backend-build /app/server-nest/src/shared/database-url.ts ./server-nest/src/shared/database-url.ts
-
+# ---------- Runtime ----------
+FROM node:24-alpine
+ENV NODE_ENV=production PORT=4000
 WORKDIR /app/server-nest
+COPY --from=web /app/dist /app/dist
+COPY --from=server /app/server-nest/package.json /app/server-nest/prisma.config.ts ./
+COPY --from=server /app/server-nest/node_modules ./node_modules
+COPY --from=server /app/server-nest/dist ./dist
+COPY --from=server /app/server-nest/prisma ./prisma
+COPY --from=server /app/server-nest/scripts ./scripts
+# prisma.config.ts reads the connection settings through this module.
+COPY --from=server /app/server-nest/src/shared/database-url.ts ./src/shared/database-url.ts
 
-# Defaults (override via docker run -e or docker-compose)
-ENV NODE_ENV=production
-ENV PORT=4000
-# DATABASE_URL (PostgreSQL) must come from the environment; Servel injects it for the project.
-
+USER node
 EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/api/health" || exit 1
 
-# Apply schema + start server
-CMD ["sh", "-c", "\
-    echo '=== ApartEl Production Start ===' && \
-    echo \"NODE_ENV=$NODE_ENV\" && \
-    echo \"PORT=$PORT\" && \
-    echo 'Files in dist/src:' && ls dist/src/main* 2>&1 && \
-    echo 'Prisma schema:' && ls prisma/schema.prisma 2>&1 && \
-    echo '=== Running prisma db push ===' && \
-    npx prisma db push --schema=./prisma/schema.prisma 2>&1 && \
-    echo '=== Starting NestJS ===' && \
-    node dist/src/main 2>&1 \
-    "]
+# DATABASE_URL and JWT_SECRET come from the environment (see .env.example).
+CMD ["sh", "-c", "node scripts/migrate.mjs && exec node dist/main"]

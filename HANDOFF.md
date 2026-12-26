@@ -1,26 +1,25 @@
 # ApartEl — Session Handoff State
 Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40 lines.
 
-## Completed (`main`)
-- **Full-System Refactor & Cleanup:**
-  - Removed 3 fake simulators (`db-simulator`, `channel-simulator`, `communications`), fake Google/Telegram demo auth, fake Supabase badge, fake WhatsApp QR modal, fake SaaS `maxUnits: 1` paywall modal, `esm.sh` importmap, demo `seed.ts`, and scratch SQL/JS scripts.
-  - Dropped unused dependencies (`multer` from frontend, `@nestjs/schedule` & `node-fetch` from backend).
-- **Working Auth & DB Hardening (`server-nest`):**
-  - Single-source `JWT_SECRET` check **before** DB writes; atomic `$transaction` registration; `password` stripped from all responses; `GET /api/auth/me`, `PATCH /api/auth/password`, `GET /api/health`.
-  - Global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) + `AllExceptionsFilter` with `x-request-id`.
-  - Fixed `BootstrapService` N+1 loop (`Promise.all`), removed `POST /api/bootstrap/reset` demo seeding (`Zero-Seed`).
-  - Secured `ScraperController` (`AuthGuard` + HTTPS/DNS SSRF checks).
-  - Notifications now read tenant `tgBotToken` from DB settings.
-- **Unified Request System (`ServiceRequest`):**
-  - Added Prisma `ServiceRequest` model + `/api/requests` CRUD (auto-links cleaning tasks to bookings; manual Telegram sync creates `inquiry` requests).
-  - Added granular Portfolio group/unit endpoints, booking delete, client ID-based updates (phone editable), transaction edit/delete, and `ILS` currency support.
-- **Minimalist UI/UX Redesign (`src/app/`):**
-  - Consolidated 12 noisy tabs into 6 primary sidebar views + Settings; Light/Dark theme + RU/EN toggle; Toast notifications instead of `alert()`; deterministic initials avatars; `OnPush` + Signals + strict TS.
+## Current Status: v2 (2026-12-26)
+- **Server and interface rewritten** after comparing the first version (`39dc708`) with the refactoring (`c0a9872`). Structure and rules: `SPEC.md`; start, checks, limits: `README.md`.
+- **Returned from the first version, now real instead of simulated:** WhatsApp, AI keys, iCal sync, exchange rates, Excel import, property page with photos and P&L, arrival message, stock linked to expenses, drag in the calendar.
+- **New:** upload of Word, Excel, PDF, scans and photos with review and undo; occupancy charts (`imports/board.ts`); one inbox for guests and team (Telegram, WhatsApp); invitations and roles; tasks with checklists and photos; assistant whose changes are confirmed by a person; local model added automatically.
+- **Database:** `scripts/migrate.mjs` upgrades databases made with `prisma db push` on the first start.
 
 ## Verification
-- Backend: `server-nest` `npm run build` + `npm test` (4 suites, 12/12 PASS).
-- Frontend: `npx tsc --noEmit` + `NG_CLI_ANALYTICS=false npm run build -- --configuration production` PASS.
-- NUC: `JWT_SECRET` set in Servel project env, `servel-proj-apartel` redeployed and live-smoked.
+- `npm run verify` PASS: types, lint, builds, 69 unit and 27 end-to-end tests, migrations match the schema.
+- Container (`docker build`) started with a copy of the older database under a role limited to its own schema: upgraded, records kept, `/api/health` OK.
+- Interface driven through a headless browser with the local model: Word table, photo of a table, receipt, assistant question and task card.
+- **Not checked with real accounts:** Telegram bot, WhatsApp (QR and Cloud), live Airbnb and Booking calendars, cloud AI keys. They are covered by tests with stand-in servers only.
+
+## Known Risks
+- Airbnb and Booking have no open API: calendars by iCal, names and prices from their reports.
+- iCal links given out and WhatsApp Cloud need a public https address; the NUC is reachable only at home.
+- WhatsApp by QR is unofficial: a number may be blocked for mass messages.
+- On the NUC the local model runs on the Mac: `LOCAL_AI_URL` and `LOCAL_AI_KEY` have to be set in the project environment.
 
 ## Next Atomic Step
-- Manual visual QA in browser on `https://apartel.servel.local` (Light/Dark, RU/EN, register/login, create property/booking/request).
+1. Owner decides about deploying v2 to the NUC (now it runs the refactored v1); back up the `apartel` schema first.
+2. Connect a real Telegram bot and one real Airbnb or Booking calendar, then check both directions.
+3. About 30 old pull requests by bots (Bolt, Jules) target removed code: close them after the owner agrees.

@@ -1,36 +1,41 @@
 # ApartEl
 
-Minimalist Property & Request Management System (PMS) built with **Angular 21** (Standalone, Zoneless, Signals, `OnPush`), **TailwindCSS**, **NestJS 11**, and **PostgreSQL** via **Prisma 7**.
+Runs short-term rentals from one place: calendar, guests, cleaning, supplies and money for any number of apartments. Russian and English, phone and desktop.
 
-## Features
-- **Overview:** Revenue, occupancy, today's arrivals/departures, and open requests at a glance.
-- **Multi-Calendar:** Create, edit, and delete bookings with optional automatic checkout cleaning task creation.
-- **Properties (Unified):** Portfolio groups & units, manual iCal/OTA channel sync (`Action-First`), and inventory stock stepper.
-- **Requests & Guests:** Unified PostgreSQL-backed `ServiceRequest` queue (`inquiry`, `cleaning`, `maintenance`, `checkin`, `other`) paired with Guest CRM & Telegram/direct messaging.
-- **Team:** Staff directory with real persisted assigned tasks linked to `ServiceRequest`.
-- **Finance (P&L):** Multi-currency (`USD`, `EUR`, `ILS`, `UAH`) income/expense tracking with edit/delete, unit income sync, and Excel export.
-- **Settings:** Workspace profile, default currency, Telegram bot notifications & manual sync, password change, light/dark theme, and RU/EN language toggle.
+## What it does
+- **Calendar.** All properties on one screen, bookings by dragging, protection against double bookings.
+- **Airbnb, Booking.com, Vrbo.** Calendars are read and given out as iCal links, one property at a time or a whole list at once. Names and prices come from the reports these sites export (CSV, XLS).
+- **Upload of old records.** Excel, Word, PDF, CSV, scans and photos, including hand-made occupancy charts. Everything is shown for review before saving, and an upload can be undone.
+- **Messages.** Telegram and WhatsApp chats with guests and the team in one inbox, with translation and prepared replies.
+- **Team.** Invitation by link, tasks with checklists and photos, automatic cleaning after check-out. Cleaners see only their own tasks.
+- **Money and supplies.** Income, expenses, profit by property, current exchange rates, receipts read from a photo, low-stock list, Excel export.
+- **AI.** Works with a local model out of the box; OpenAI, Claude, Gemini, OpenRouter, Groq, DeepSeek, Mistral or any compatible service can be added. The assistant changes data only after a person confirms.
 
-## Quick Start (Local)
+## Start on this computer
+Needs Node 24 and PostgreSQL.
 ```bash
-npm install
-cd server-nest && npm install && cd ..
-cp .env.example .env
-# Configure DATABASE_URL (PostgreSQL) and JWT_SECRET
-cd server-nest && npx prisma generate && npx prisma db push && cd ..
-npm start
+npm ci && npm ci --prefix server-nest
+cp server-nest/.env.example server-nest/.env   # set DATABASE_URL
+npm run migrate --prefix server-nest
+npm start                                      # http://localhost:3000
 ```
+The first person to register becomes the owner of a new workspace.
 
-- Frontend dev server: `http://localhost:3000`
-- Backend API: `http://localhost:4000` (health check: `GET /api/health`)
-- Production build: `npm run build:prod`
-- Backend unit tests: `cd server-nest && npm test`
+## Checks
+```bash
+npm run verify            # types, lint, builds, unit and end-to-end tests, migrations
+npm run verify -- --fast  # without the database
+```
+The end-to-end tests use their own database, `apartel_test`; set `TEST_DATABASE_URL` for another one.
 
-## Environment Variables
-| Variable | Required | Description |
-| :--- | :---: | :--- |
-| `DATABASE_URL` | Yes | PostgreSQL connection URL |
-| `JWT_SECRET` | Yes (prod) | Random secret for JWT signing (`openssl rand -hex 32`) |
-| `PORT` | No | Server port (default `4000`) |
-| `SERVEL_DB_SCHEMA` | No | Optional PostgreSQL schema isolation (used by Servel) |
-| `CORS_ORIGIN` | No | Comma-separated allowed CORS origins |
+## Production
+```bash
+docker build -t apartel .
+docker run -p 4000:4000 -e DATABASE_URL=... -e JWT_SECRET=... apartel
+```
+The container updates the database schema on start and answers on `/api/health`. Uploaded files are kept in PostgreSQL, so backing up the database backs up everything. All settings are listed in [server-nest/.env.example](server-nest/.env.example).
+
+## Limits worth knowing
+- Airbnb and Booking.com give direct account access only to certified partners. ApartEl uses calendar links and exported reports, which any host has. Sites reread calendars on their own schedule, usually every few hours.
+- Calendar links given to these sites and WhatsApp Cloud work only when the app has a public https address (`PUBLIC_URL`).
+- WhatsApp by QR code uses an unofficial connection: WhatsApp may block a number that sends a lot of messages to strangers. The official way is WhatsApp Cloud.
