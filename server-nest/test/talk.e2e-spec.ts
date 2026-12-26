@@ -159,7 +159,7 @@ describe('messages and assistant', () => {
         },
       ],
     });
-    const http = request(w.app.getHttpServer());
+    const http = request(w.url);
     const hook = (sig: string) =>
       http.post('/api/webhooks/whatsapp').set('content-type', 'application/json').set('x-hub-signature-256', sig).send(body);
     expect((await hook(`sha256=${'0'.repeat(64)}`).expect(200)).body.ok).toBe(false);
@@ -222,6 +222,21 @@ describe('messages and assistant', () => {
     expect(both.some((r) => r.status === 200)).toBe(true);
     expect((await o.get('/tasks')).body).toHaveLength(1);
     expect((await o.get('/ai/assistant')).body.at(-1).actions[0].status).toBe('done');
+  });
+
+  it('makes the model look at the data before it answers', async () => {
+    const o = await w.owner();
+    await w.unit(o, 'Аркадия 12');
+    let n = 0;
+    w.model.calls = [];
+    w.model.brain = () => (n++ % 2 === 0 ? { tools: [{ name: 'properties', args: {} }] } : { text: 'Один объект.' });
+    const first = (await o.post('/ai/assistant', { text: 'Сколько объектов?' }).expect(200)).body.answer;
+    expect(first.sources).toEqual(['properties']);
+    await o.post('/ai/assistant', { text: 'А теперь?' }).expect(200);
+    const choice = w.model.calls.map((c) => (c as { tool_choice?: string }).tool_choice);
+    expect(choice).toEqual(['required', undefined, 'required', undefined]);
+    // The second question carries the lookup behind the first answer.
+    expect(w.model.calls[2].messages.filter((m) => m.role === 'tool')).toHaveLength(1);
   });
 
   it('falls back to the next model and says so when all fail', async () => {

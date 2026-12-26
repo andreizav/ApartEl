@@ -65,6 +65,7 @@ export interface Session {
 
 export class World {
   app!: NestExpressApplication;
+  url = '';
   model = new FakeModel();
 
   async start() {
@@ -76,7 +77,9 @@ export class World {
     const built = await Test.createTestingModule({ imports: [AppModule] }).compile();
     this.app = built.createNestApplication<NestExpressApplication>({ rawBody: true, logger: process.env.LOUD ? undefined : false });
     configureApp(this.app);
-    await this.app.init();
+    // One fixed address: supertest would otherwise open a new port for every request.
+    await this.app.listen(0, '127.0.0.1');
+    this.url = `http://127.0.0.1:${(this.app.getHttpServer().address() as AddressInfo).port}`;
     return this;
   }
 
@@ -86,7 +89,7 @@ export class World {
   }
 
   session(token: string, email = ''): Session {
-    const http = () => request(this.app.getHttpServer());
+    const http = () => request(this.url);
     const as = (t: request.Test) => t.set('authorization', `Bearer ${token}`).set('x-lang', 'ru');
     return {
       token,
@@ -101,7 +104,7 @@ export class World {
 
   async owner(): Promise<Session> {
     const email = `o${Math.random().toString(36).slice(2)}@example.com`;
-    const res = await request(this.app.getHttpServer())
+    const res = await request(this.url)
       .post('/api/auth/register')
       .send({ orgName: 'Test', name: 'Owner', email, password: 'password-1' })
       .expect(201);

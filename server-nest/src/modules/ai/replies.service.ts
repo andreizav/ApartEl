@@ -104,7 +104,15 @@ export class RepliesService {
           ...lines,
         ].join('\n'),
       },
-      { role: 'user', text: `Conversation, oldest first:\n${dialog}\n\nWrite the next answer to the guest.` },
+      {
+        role: 'user',
+        text: dialog
+          ? `Conversation, oldest first:
+${dialog}
+
+Write the next answer to the guest.`
+          : `The guest has not written yet. Write a short friendly greeting in ${tenant.locale === 'en' ? 'English' : 'Russian'} with the dates of the stay and an offer to help.`,
+      },
     ];
     const { data, provider } = await this.llm.askJson({ tenantId, purpose: 'reply', messages, maxTokens: 900 }, Reply);
     return { ...data, provider, bookingId: stays[0]?.id ?? null, unitId: stays[0]?.unitId ?? null };
@@ -145,7 +153,7 @@ export class RepliesService {
     if (!unit) throw notFound('Объект не найден', 'Property not found');
     const facts = {
       name: unit.name,
-      building: unit.group.name,
+      building: /^(мои объекты|my properties)$/i.test(unit.group.name) ? undefined : unit.group.name,
       address: unit.officialAddress,
       guests: unit.maxGuests,
       bedrooms: unit.bedrooms,
@@ -159,7 +167,7 @@ export class RepliesService {
       messages: [
         {
           role: 'system',
-          text: `Write a listing description for Airbnb and Booking.com in ${language === 'en' ? 'English' : 'Russian'}: 3 short paragraphs, plain text. Use only the given facts, invent nothing, do not give the exact door number.`,
+          text: `Write a listing description for Airbnb and Booking.com in ${language === 'en' ? 'English' : 'Russian'}: plain text, one short paragraph for every three facts, at most three. Use only the given facts and only that language; invent nothing and add no general praise. Leave out the door number.`,
         },
         { role: 'user', text: JSON.stringify(facts) },
       ],

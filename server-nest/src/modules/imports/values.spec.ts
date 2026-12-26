@@ -1,5 +1,5 @@
 import { applyMapping, detect } from './columns';
-import { readContents, readHtml } from './readers';
+import { readContents, readHtml, rtfText, tabbed } from './readers';
 import { findCurrency, isCancelled, matchName, monthFirst, parseDate, parseMoney, parseSource } from './values';
 
 describe('dates', () => {
@@ -103,5 +103,16 @@ describe('tables', () => {
       ['Дата', 'Сумма'],
       ['01.05', '5'],
     ]);
+  });
+  it('reads RTF from Word, from a Mac and with old code pages', () => {
+    const rtf = (body: string) => rtfText(Buffer.from(`{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}{\\*\\generator X;}${body}}`, 'latin1'));
+    expect(rtf("\\f0\\u1040?\\u1073? 12\\par \\'c4\\'e0")).toBe('Аб 12\nДа');
+    expect(rtf('\\uc0\\u1040 \\u1073  12\\\nB')).toBe('Аб 12\nB');
+    expect(rtf("\\u1040\\'c0\\u1073\\'e1 ok")).toBe('Аб ok');
+  });
+  it('turns tabbed lines of an old Word file into a table once', () => {
+    const c = tabbed('Журнал\nДата\tСумма\n01.05\t5\n02.05\t6');
+    expect(c.tables[0].rows).toHaveLength(3);
+    expect(c.text).toBe('Журнал');
   });
 });

@@ -160,13 +160,7 @@ export async function readContents(name: string, data: Buffer): Promise<Contents
     if (type === 'doc') {
       const WordExtractor = (await import('word-extractor')).default;
       const doc = await new WordExtractor().extract(data);
-      const text = doc.getBody();
-      // Word 97 separates table cells with tabs.
-      const rows = text
-        .split('\n')
-        .filter((l) => l.includes('\t'))
-        .map((l) => l.split('\t').map(cell));
-      return { ...empty(), tables: rows.length > 2 ? [{ name: '1', rows: cleanRows(rows) }] : [], text };
+      return tabbed(doc.getBody());
     }
     if (type === 'ics') {
       const calendar = parseCalendar(data.toString('utf8'));
@@ -174,7 +168,7 @@ export async function readContents(name: string, data: Buffer): Promise<Contents
       return { ...empty(), calendar };
     }
     if (/^html?$/.test(type)) return readHtml(data.toString('utf8'));
-    if (type === 'rtf') return { ...empty(), text: rtfText(data) };
+    if (type === 'rtf') return tabbed(rtfText(data));
     if (/^(txt|md)$/.test(type)) {
       const text = data.toString('utf8');
       return { ...empty(), text: text.includes('\uFFFD') ? new TextDecoder('windows-1251').decode(data) : text };
@@ -192,16 +186,60 @@ export async function readContents(name: string, data: Buffer): Promise<Contents
   }
 }
 
-function rtfText(data: Buffer): string {
-  const decode = new TextDecoder('windows-1251');
-  return data
+/** Old formats separate table cells with tabs; such lines become a table and leave the text. */
+export function tabbed(text: string): Contents {
+  const lines = text.split(/\r?\n/);
+  const rows = lines.filter((l) => l.includes('\t')).map((l) => l.split('\t').map(cell));
+  if (rows.length < 3) return { ...empty(), text };
+  return {
+    ...empty(),
+    tables: [{ name: '1', rows: cleanRows(rows) }],
+    text: lines
+      .filter((l) => !l.includes('\t'))
+      .join('\n')
+      .trim(),
+  };
+}
+
+/** Text of an RTF file: enough for letters, notes and simple tables. */
+export function rtfText(data: Buffer): string {
+  const cp1251 = new TextDecoder('windows-1251');
+  // Fonts, colours, styles and pictures are not text.
+  const src = data
     .toString('latin1')
-    .replace(/\{\\(\*|fonttbl|colortbl|stylesheet|info)[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '')
-    .replace(/\\u(-?\d+)\??/g, (_, n: string) => String.fromCharCode((Number(n) + 65536) % 65536))
-    .replace(/(\\'[0-9a-f]{2})+/gi, (m) => decode.decode(Buffer.from(m.replace(/\\'/g, ''), 'hex')))
-    .replace(/\\(par|line|row)\b ?/g, '\n')
-    .replace(/\\(tab|cell)\b ?/g, '\t')
-    .replace(/\\[a-z]+-?\d* ?/gi, '')
-    .replace(/[{}]/g, '')
-    .trim();
+    .replace(/\{\\(?:\*|fonttbl|colortbl|stylesheet|info|pict)(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/g, '');
+  const token = /\\uc(\d+) ?|\\u(-?\d+) ?|\\'([0-9a-f]{2})|\\([a-z]+)(?:-?\d+)? ?|\\([^a-z])|[{}\r\n]|([^\\{}\r\n]+)/gi;
+  let fallback = 1;
+  let skip = 0;
+  let bytes: number[] = [];
+  let out = '';
+  const flush = () => {
+    if (bytes.length) out += cp1251.decode(Uint8Array.from(bytes));
+    bytes = [];
+  };
+  for (const m of src.matchAll(token)) {
+    const [, uc, unicode, hex, word, symbol, plain] = m;
+    if (hex) {
+      // A character written twice: as Unicode and as an old code page.
+      if (skip) skip--;
+      else bytes.push(parseInt(hex, 16));
+      continue;
+    }
+    flush();
+    if (uc) fallback = Number(uc);
+    else if (unicode) {
+      out += String.fromCharCode((Number(unicode) + 65536) % 65536);
+      skip = fallback;
+    } else if (word) {
+      skip = 0;
+      if (/^(par|line|row|sect|page)$/.test(word)) out += '\n';
+      else if (/^(tab|cell)$/.test(word)) out += '\t';
+    } else if (symbol) out += symbol === '\n' || symbol === '\r' ? '\n' : symbol === '~' ? ' ' : /[\\{}]/.test(symbol) ? symbol : '';
+    else if (plain) {
+      out += plain.slice(skip);
+      skip = Math.max(0, skip - plain.length);
+    }
+  }
+  flush();
+  return out.replace(/[ \t]+\n/g, '\n').trim();
 }

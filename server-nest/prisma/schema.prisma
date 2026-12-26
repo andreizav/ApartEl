@@ -471,6 +471,7 @@ model AssistantMessage {
   role      String // 'user' | 'assistant'
   text      String
   actions   String? // JSON proposals waiting for a decision
+  trace     String? // JSON lookups the answer is based on
   createdAt DateTime @default(now())
 
   @@index([tenantId, staffId, createdAt])

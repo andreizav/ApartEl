@@ -30,6 +30,8 @@ export interface Ask {
   purpose: 'reply' | 'import' | 'receipt' | 'assistant' | 'translate' | 'describe' | 'test';
   messages: Message[];
   tools?: Tool[];
+  /** The model has to call a tool instead of answering from memory. */
+  mustUseTool?: boolean;
   json?: boolean;
   maxTokens?: number;
 }
@@ -321,6 +323,9 @@ export class LlmService {
     };
     const extras: Record<string, unknown> = {
       ...(input.json ? { response_format: { type: 'json_object' } } : {}),
+      ...(input.tools?.length && input.mustUseTool ? { tool_choice: 'required' } : {}),
+      // Low variety: facts matter more than style. OpenAI's own models only accept the default.
+      ...(p.kind === 'openai' ? {} : { temperature: 0.2 }),
       // Local reasoning models otherwise spend the whole limit on thinking.
       ...(p.kind === 'local' ? { reasoning_effort: 'none' } : {}),
     };
@@ -399,7 +404,10 @@ export class LlmService {
           messages,
           ...(system ? { system } : {}),
           ...(input.tools?.length
-            ? { tools: input.tools.map((t) => ({ name: t.name, description: t.description, input_schema: schemaOf(t.schema) })) }
+            ? {
+                tools: input.tools.map((t) => ({ name: t.name, description: t.description, input_schema: schemaOf(t.schema) })),
+                ...(input.mustUseTool ? { tool_choice: { type: 'any' } } : {}),
+              }
             : {}),
         }),
       },

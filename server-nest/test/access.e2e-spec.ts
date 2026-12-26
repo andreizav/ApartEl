@@ -8,7 +8,7 @@ describe('access and isolation', () => {
   afterAll(() => w.stop());
 
   it('refuses requests without a sign-in, but answers the health check', async () => {
-    const http = request(w.app.getHttpServer());
+    const http = request(w.url);
     for (const p of ['/api/units', '/api/bookings', '/api/bootstrap', '/api/ai/providers', '/api/finance?from=2027-01-01&to=2027-01-31'])
       await http.get(p).expect(401);
     await http.get('/api/health').expect(200, { status: 'ok', database: 'ok' });
@@ -17,7 +17,7 @@ describe('access and isolation', () => {
 
   it('signs in with any letter case and refuses a wrong password', async () => {
     const o = await w.owner();
-    const http = request(w.app.getHttpServer());
+    const http = request(w.url);
     await http.post('/api/auth/login').send({ email: o.email.toUpperCase(), password: 'password-1' }).expect(201);
     const bad = await http.post('/api/auth/login').set('x-lang', 'en').send({ email: o.email, password: 'nope' }).expect(401);
     expect(bad.body.message).toBe('Wrong email or password');
@@ -52,7 +52,7 @@ describe('access and isolation', () => {
     const cleaner = (await o.post('/team', { name: 'Ира', role: 'Уборка' }).expect(201)).body.id;
     const invite = (await o.post(`/team/${cleaner}/invite`).expect(201)).body.url as string;
     const token = invite.split('/').pop();
-    const http = request(w.app.getHttpServer());
+    const http = request(w.url);
     expect((await http.get(`/api/auth/invite/${token}`).expect(200)).body.name).toBe('Ира');
     const email = `c${Date.now()}@example.com`;
     const s = w.session((await http.post(`/api/auth/invite/${token}`).send({ email, password: 'password-2' }).expect(201)).body.token);

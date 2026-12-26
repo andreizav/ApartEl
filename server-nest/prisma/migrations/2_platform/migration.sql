@@ -157,6 +157,7 @@ CREATE TABLE "AssistantMessage" (
     "role" TEXT NOT NULL,
     "text" TEXT NOT NULL,
     "actions" TEXT,
+    "trace" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AssistantMessage_pkey" PRIMARY KEY ("id")
