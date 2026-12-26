@@ -23,8 +23,8 @@
             ],
             "assets": [
               {
-                "glob": "favicon.png",
-                "input": "src",
+                "glob": "**/*",
+                "input": "public",
                 "output": "/"
               }
             ]
@@ -32,10 +32,19 @@
           "configurations": {
             "production": {
               "outputHashing": "all",
-              "fileReplacements": [
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": false
+              },
+              "budgets": [
                 {
-                  "replace": "src/environments/environment.ts",
-                  "with": "src/environments/environment.prod.ts"
+                  "type": "initial",
+                  "maximumWarning": "600kB",
+                  "maximumError": "900kB"
                 }
               ]
             },
@@ -65,5 +74,8 @@
         }
       }
     }
+  },
+  "cli": {
+    "analytics": false
   }
 }

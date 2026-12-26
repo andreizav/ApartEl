@@ -1,58 +1,129 @@
+@import '@fontsource-variable/inter';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer utilities {
-    .no-scrollbar::-webkit-scrollbar {
-        display: none;
-    }
-
-    .no-scrollbar {
-        -ms-overflow-style: none;
-        scrollbar-width: none;
-    }
+:root {
+  color-scheme: light;
+  --page: 246 247 249;
+  --surface: 255 255 255;
+  --sunken: 240 242 245;
+  --line: 224 228 234;
+  --ink: 20 27 38;
+  --soft: 86 97 114;
+  --faint: 112 122 138;
+  --accent: 32 94 214;
+  --on-accent: 255 255 255;
+  --accent-ink: 26 80 186;
+  --good: 0 122 70;
+  --warn: 158 92 0;
+  --bad: 200 40 44;
+  --s-booking: 37 125 224;
+  --s-airbnb: 244 114 48;
+  --s-direct: 0 184 148;
+  --s-other: 106 76 226;
 }
 
-/* ── Custom Scrollbar ── */
-
-/* Firefox */
-* {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+.dark {
+  color-scheme: dark;
+  --page: 14 17 22;
+  --surface: 23 27 34;
+  --sunken: 33 38 47;
+  --line: 45 52 63;
+  --ink: 233 237 243;
+  --soft: 164 174 189;
+  --faint: 134 144 160;
+  --accent: 71 135 243;
+  --on-accent: 9 16 28;
+  --accent-ink: 126 173 250;
+  --good: 62 196 132;
+  --warn: 236 170 62;
+  --bad: 247 112 112;
+  --s-booking: 51 140 237;
+  --s-airbnb: 231 102 36;
+  --s-direct: 0 168 136;
+  --s-other: 152 135 239;
 }
 
-.dark * {
-    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply min-h-dvh bg-page font-sans text-[15px] leading-normal text-ink antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-accent; }
+  * { @apply border-line; scrollbar-width: thin; scrollbar-color: rgb(var(--faint) / 0.45) transparent; }
+  input[type='checkbox'], input[type='radio'] { @apply h-[18px] w-[18px] shrink-0 cursor-pointer; accent-color: rgb(var(--accent)); }
+  button { touch-action: manipulation; }
+  /* Lifts the limits browsers put on dialogs; the size comes from classes. */
+  :where(dialog.sheet) { max-height: none; max-width: none; }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 }
 
-/* Webkit (Chrome, Edge, Safari) */
-*::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+@layer components {
+  .btn {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-ink transition-colors
+      hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply border-transparent bg-accent text-on-accent hover:bg-accent/90; }
+  .btn-danger { @apply border-bad/40 text-bad hover:bg-bad/10; }
+  .btn-quiet { @apply border-transparent bg-transparent text-soft hover:bg-sunken hover:text-ink; }
+  .btn-sm { @apply min-h-8 rounded-md px-2.5 text-[13px]; }
+  .btn-icon { @apply w-10 px-0; }
+  .btn-sm.btn-icon { @apply w-8; }
+  @media (pointer: coarse) {
+    .btn { @apply min-h-11; }
+    .btn-icon { @apply w-11; }
+    .btn-sm { @apply min-h-10; }
+    .btn-sm.btn-icon { @apply w-10; }
+  }
+
+  /* 16 px keeps iPhones from zooming into the field. */
+  .input {
+    @apply block w-full min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-faint hover:border-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25
+      disabled:opacity-60 sm:text-sm;
+    min-height: 2.5rem;
+  }
+  textarea.input { @apply leading-relaxed; field-sizing: content; min-height: 5rem; max-height: 22rem; }
+  select.input {
+    @apply cursor-pointer appearance-none pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23808a9a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.7rem center;
+    background-repeat: no-repeat;
+  }
+  .field { @apply flex min-w-0 flex-col gap-1.5 text-sm; }
+  .field > span:first-child { @apply font-medium text-soft; }
+  .hint { @apply text-[13px] leading-snug text-faint; }
+
+  .card { @apply rounded-xl border border-line bg-surface shadow-card; }
+  .chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-sunken px-2 py-0.5 text-xs font-medium text-soft; }
+  .chip-good { @apply bg-good/10 text-good; }
+  .chip-warn { @apply bg-warn/10 text-warn; }
+  .chip-bad { @apply bg-bad/10 text-bad; }
+  .chip-accent { @apply bg-accent/10 text-accent-ink; }
+  .row { @apply flex w-full items-center gap-3 px-4 py-3 text-left transition-colors; }
+  button.row:hover, a.row:hover { @apply bg-sunken/60; }
+  .h-section { @apply text-base font-semibold; }
+  .link { @apply cursor-pointer font-medium text-accent-ink underline-offset-2 hover:underline; }
+  .segment { @apply inline-flex rounded-lg bg-sunken p-0.5; }
+  .segment > button { @apply min-h-9 cursor-pointer rounded-md px-3 text-sm font-medium text-soft transition-colors hover:text-ink; }
+  .segment > button[aria-pressed='true'], .segment > button[aria-selected='true'] { @apply bg-surface text-ink shadow-card; }
+  .dark .segment > button[aria-pressed='true'], .dark .segment > button[aria-selected='true'] { @apply bg-line; }
+  .notice { @apply flex items-start gap-2.5 rounded-lg bg-sunken px-3.5 py-3 text-sm text-soft; }
+  .notice-warn { @apply bg-warn/10 text-ink; }
+  .notice-bad { @apply bg-bad/10 text-ink; }
+  .notice-good { @apply bg-good/10 text-ink; }
 }
 
-*::-webkit-scrollbar-track {
-    background: transparent;
-}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.bar { background-color: color-mix(in srgb, rgb(var(--bar)) 22%, rgb(var(--surface))); border-color: rgb(var(--bar)); }
+.bar-closed { background: repeating-linear-gradient(135deg, rgb(var(--faint) / 0.28) 0 2px, transparent 2px 7px) rgb(var(--surface)); }
 
-*::-webkit-scrollbar-thumb {
-    background: rgba(0, 0, 0, 0.15);
-    border-radius: 999px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-    background: rgba(0, 0, 0, 0.3);
-}
-
-*::-webkit-scrollbar-corner {
-    background: transparent;
-}
-
-/* Dark mode scrollbar */
-.dark *::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.12);
-}
-
-.dark *::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.25);
-}
+dialog.sheet::backdrop { background: rgb(10 14 22 / 0.45); }
+dialog.sheet[open] { animation: rise 0.16s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
