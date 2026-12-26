@@ -24,7 +24,7 @@ Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40
 
 ## Next Atomic Step
 0. The owner loads the ten files (order: hierarchy, items, rates, `Summary`, cash journals, the rest) and says which units are `BH9_1–3` and `L8_1–3`: the old and new names cannot be matched by rules.
-1. Online copy since 2026-12-26: `https://apartel-production.up.railway.app` (Railway project `ApartEl`: app and Postgres), started empty by the owner's choice. The first person to register becomes the owner, then sign-up closes (`ALLOW_REGISTRATION=false`). Update it with `scripts/deploy.sh`; a push changes nothing there. The local model is out of reach from Railway: AI needs a cloud key.
+1. Online copy since 2026-12-26: `https://apartel-production.up.railway.app` (Railway project `ApartEl`: app and Postgres), started empty by the owner's choice. The first person to register becomes the owner, then sign-up closes (`ALLOW_REGISTRATION=false`). Update it with `scripts/deploy.sh`; a push changes nothing there. Health check and region (Europe) are set in the Railway service itself, `railway.json` is not read. The local model is out of reach from Railway: AI needs a cloud key.
    v2 runs on the NUC since 2026-12-26 (`https://apartel.servel.local`, health OK, records kept). Way back: image `servel-proj-apartel:before-v2` together with the newest `/srv/backups/apartel-before-v2-*.dump`.
 2. Connect a real Telegram bot and one real Airbnb or Booking calendar, then check both directions.
 3. The 132 old pull requests by bots were closed on 2026-12-26; their branches are still on GitHub.
