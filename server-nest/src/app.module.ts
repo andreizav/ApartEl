@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { AiModule } from './modules/ai/ai.module';
@@ -19,6 +20,7 @@ import { PropertiesModule } from './modules/properties/properties.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { TeamModule } from './modules/team/team.module';
 import { WorkspaceModule } from './modules/workspace/workspace.module';
+import { clientIp } from './shared/client-ip';
 import { AllExceptionsFilter } from './shared/http-exception.filter';
 import { SharedModule } from './shared/shared.module';
 
@@ -29,7 +31,10 @@ const webRoot = process.env.WEB_ROOT?.trim() ? resolve(process.env.WEB_ROOT.trim
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     EventEmitterModule.forRoot(),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 600 }]),
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 600 }],
+      getTracker: (req) => clientIp(req as Request),
+    }),
     ...(existsSync(join(webRoot, 'index.html'))
       ? [
           ServeStaticModule.forRoot({
