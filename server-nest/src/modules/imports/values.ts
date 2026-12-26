@@ -15,7 +15,7 @@ const MONTHS: [RegExp, number][] = [
   [/^(ноя|лис|nov)/, 11],
   [/^(дек|гру|dec)/, 12],
 ];
-const monthOf = (word: string): number => MONTHS.find(([re]) => re.test(word.toLowerCase()))?.[1] ?? 0;
+export const monthOf = (word: string): number => MONTHS.find(([re]) => re.test(word.toLowerCase()))?.[1] ?? 0;
 
 function make(y: number, m: number, d: number): string | null {
   const year = y < 100 ? 2000 + y : y;
@@ -103,13 +103,17 @@ export function parseSource(raw: string): string {
 
 export const isCancelled = (raw: string): boolean => /cancel|отмен|скасов|no[\s_-]?show|незаезд/i.test(raw);
 
-export const plainName = (raw: string): string =>
-  raw
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/(^|[\s.,(])(кв|квартира|апартаменты?|апарт|студия|номер|объект|apt|apartments?|unit|room|flat|№|#)(?=[\s.,)\d]|$)/g, '$1 ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
+const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+export const plainName = (raw: string): string => {
+  const text = raw.toLowerCase().replace(/ё/g, 'е');
+  const short = text.replace(
+    /(^|[\s.,(])(кв|квартира|апартаменты?|апарт|студия|номер|объект|apt|apartments?|unit|room|flat|№|#)(?=[\s.,)\d]|$)/g,
+    '$1 ',
+  );
+  // "Студия" alone is a name, not a word before a name.
+  return letters(short) || letters(text);
+};
 
 /** Finds the property a person meant: "кв. Аркадия 12" is "Аркадия 12", but never "Аркадия 1". */
 export function matchName<T extends { name: string }>(raw: string, list: T[]): T | null {

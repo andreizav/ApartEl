@@ -10,6 +10,22 @@ export const addDays = (day: string, n: number): string => {
 
 export const nights = (from: string, to: string): number => Math.round((fromDay(to).getTime() - fromDay(from).getTime()) / 86_400_000);
 
+/** Day as people write it; the year appears only when it is not obvious. */
+export function showDay(day: Date | string, lang?: string | null, now = new Date()): string {
+  const d = typeof day === 'string' ? fromDay(day) : day;
+  const far = d.getUTCFullYear() !== now.getUTCFullYear() && Math.abs(d.getTime() - now.getTime()) > 180 * 86_400_000;
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    ...(far ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  })
+    .format(d)
+    .replace(/\s*г\.$/, '');
+}
+export const showStay = (from: Date | string, to: Date | string, lang?: string | null): string =>
+  `${showDay(from, lang)} – ${showDay(to, lang)}`;
+
 /** Today's calendar day in the workspace time zone. */
 export function todayIn(timezone: string, now = new Date()): string {
   try {

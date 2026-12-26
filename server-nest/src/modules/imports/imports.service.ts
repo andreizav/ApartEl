@@ -1,9 +1,9 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import type { ImportJob, Prisma, Tenant } from '@prisma/client';
+import type { Booking, ImportJob, Prisma, Tenant } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppError, badRequest, notFound, errorText } from '../../shared/app-error';
-import { addDays, fromDay, toDay } from '../../shared/dates';
+import { addDays, fromDay, showStay, toDay } from '../../shared/dates';
 import { EventsService } from '../../shared/events.service';
 import { FilesService } from '../../shared/files.service';
 import { parseJson } from '../../shared/json';
@@ -23,8 +23,8 @@ export interface Row {
   id: string;
   entity: Entity;
   data: Record<string, Value>;
-  /** 'new' is written by default; 'duplicate' and 'error' only after a person decides. */
-  state: 'new' | 'duplicate' | 'error';
+  /** 'new' is written and 'update' completes a known stay; 'duplicate' and 'error' wait for a person. */
+  state: 'new' | 'update' | 'duplicate' | 'error';
   issues: string[];
   include: boolean;
 }
@@ -39,6 +39,26 @@ interface Summary {
   units: string[];
   groups: string[];
   staff: string[];
+  /** Stays that were completed, with the values they had before. */
+  updated?: { id: string; before: Partial<StayFill> }[];
+}
+type StayFill = Pick<
+  Booking,
+  'guestName' | 'guestPhone' | 'price' | 'currency' | 'paid' | 'commission' | 'guests' | 'externalRef' | 'description' | 'clientId'
+>;
+
+/**
+ * Calendars of the channels carry only dates. Their reports add names, prices and phone numbers:
+ * what the known stay lacks is taken from the file, what is already there is never overwritten.
+ */
+function missing(b: Booking, d: Record<string, Value>): Partial<StayFill> {
+  const add: Partial<StayFill> = {};
+  const anonymous = !b.guestName?.trim() || /^(airbnb|booking\.com|vrbo|expedia|reserved|гость|guest)$/i.test(b.guestName.trim());
+  if (anonymous && d.guestName && String(d.guestName) !== b.guestName) add.guestName = String(d.guestName);
+  for (const k of ['guestPhone', 'externalRef', 'description'] as const) if (!b[k] && d[k]) add[k] = String(d[k]);
+  for (const k of ['paid', 'commission', 'guests'] as const) if (!b[k] && Number(d[k])) add[k] = Number(d[k]);
+  if (!b.price && Number(d.price)) Object.assign(add, { price: Number(d.price), currency: String(d.currency) });
+  return add;
 }
 
 const zCell = z.union([z.string(), z.number(), z.boolean(), z.null()]).transform((v) => (v === null ? '' : String(v)));
@@ -98,7 +118,7 @@ export class ImportsService implements OnApplicationBootstrap {
       const c = (counts[r.entity] ??= { total: 0, ready: 0, attention: 0 });
       c.total++;
       if (r.include) c.ready++;
-      if (r.state !== 'new') c.attention++;
+      if (r.state === 'duplicate' || r.state === 'error') c.attention++;
     }
     return {
       id: j.id,
@@ -413,7 +433,7 @@ export class ImportsService implements OnApplicationBootstrap {
         if (!start && !end && !s('guestName')) return null;
         if (!start || !end) {
           ok = false;
-          issues.push(L('Не понята дата', 'Date is unclear'));
+          issues.push(start ? L('Укажите дату выезда', 'Add the check-out date') : L('Укажите дату заезда', 'Add the check-in date'));
         } else if (end <= start) {
           ok = false;
           issues.push(L('Выезд раньше заезда', 'Check-out is before check-in'));
@@ -538,7 +558,6 @@ export class ImportsService implements OnApplicationBootstrap {
       this.prisma.inventoryItem.findMany({ where: { category: { tenantId } }, select: { name: true, unitId: true } }),
       this.prisma.booking.findMany({
         where: { tenantId, status: { not: 'cancelled' } },
-        select: { unitId: true, startDate: true, endDate: true },
       }),
       this.prisma.transaction.findMany({ where: { tenantId }, select: { date: true, amount: true, description: true, type: true } }),
     ]);
@@ -548,13 +567,22 @@ export class ImportsService implements OnApplicationBootstrap {
     const phones = new Set(clients.map((c) => phoneDigits(c.phoneNumber)).filter((p) => p.length >= 7));
     const people = new Set(staff.map((x) => plainName(x.name)));
     const seen = new Set<string>();
-    const planned = stays.map((b) => ({ unit: b.unitId, start: toDay(b.startDate), end: toDay(b.endDate) }));
+    const planned: { unit: string; start: string; end: string; stay?: Booking; completed?: boolean }[] = stays.map((b) => ({
+      unit: b.unitId,
+      start: toDay(b.startDate),
+      end: toDay(b.endDate),
+      stay: b.source === 'blocked' ? undefined : b,
+    }));
+    const byRef = new Map(stays.filter((b) => b.externalRef).map((b) => [b.externalRef, b]));
     const ledger = new Set(money.map((t) => `${toDay(t.date)}|${t.type}|${t.amount}|${plainName(t.description ?? '')}`));
     const duplicate = (r: Row, ru: string, en: string) =>
       Object.assign(r, { state: 'duplicate', include: false, issues: [...r.issues, L(ru, en)] });
 
     for (const r of rows) {
       const d = r.data;
+      // The same reservation code settles the property even when the channel calls it differently.
+      const coded = r.entity === 'bookings' && d.externalRef ? byRef.get(String(d.externalRef)) : undefined;
+      if (coded) d.unit = units.find((u) => u.id === coded.unitId)?.name ?? d.unit;
       if ('unit' in d && d.unit) {
         const unit = matchName(String(d.unit), all);
         if (unit) d.unit = unit.name;
@@ -588,13 +616,33 @@ export class ImportsService implements OnApplicationBootstrap {
       } else if (r.entity === 'bookings' && d.status !== 'cancelled') {
         const known = matchName(String(d.unit), all);
         const unit = known?.id ?? `new:${plainName(String(d.unit))}`;
-        const clash = planned.find((p) => p.unit === unit && p.start < String(d.endDate) && p.end > String(d.startDate));
+        const clash = coded
+          ? planned.find((p) => p.stay === coded)
+          : planned.find((p) => p.unit === unit && p.start < String(d.endDate) && p.end > String(d.startDate));
         if (clash) {
-          const same = clash.start === d.startDate && clash.end === d.endDate;
+          const same = clash.stay === coded || (clash.start === d.startDate && clash.end === d.endDate);
+          const add = same && clash.stay && !clash.completed ? Object.keys(missing(clash.stay, d)) : [];
+          if (add.length) {
+            const names: Record<string, [string, string]> = {
+              guestName: ['имя', 'name'],
+              guestPhone: ['телефон', 'phone'],
+              price: ['сумма', 'price'],
+              paid: ['оплата', 'payment'],
+              commission: ['комиссия', 'commission'],
+              guests: ['число гостей', 'number of guests'],
+              externalRef: ['код брони', 'code'],
+              description: ['заметка', 'note'],
+            };
+            const list = add.filter((k) => names[k]).map((k) => L(...names[k]));
+            Object.assign(r, { state: 'update', issues: [`${L('Дополнит бронь', 'Completes the booking')}: ${list.join(', ')}`] });
+            // The next row with the same dates is a repetition of this one.
+            clash.completed = true;
+            continue;
+          }
           duplicate(
             r,
-            same ? 'Такая бронь уже есть' : `Даты заняты: ${clash.start} — ${clash.end}`,
-            same ? 'This booking already exists' : `Dates are taken: ${clash.start} — ${clash.end}`,
+            same ? 'Такая бронь уже есть' : `Даты заняты: ${showStay(clash.start, clash.end, 'ru')}`,
+            same ? 'This booking already exists' : `Dates are taken: ${showStay(clash.start, clash.end, 'en')}`,
           );
         } else planned.push({ unit, start: String(d.startDate), end: String(d.endDate) });
       }
@@ -714,7 +762,33 @@ export class ImportsService implements OnApplicationBootstrap {
             summary.staff.push(s.id);
             count('staff');
           }
-          for (const d of of('bookings')) {
+          for (const { data: d } of rows.filter((r) => r.entity === 'bookings' && r.state === 'update')) {
+            const unit = matchName(text(d.unit), units);
+            const stay = await db.booking.findFirst({
+              where: {
+                tenantId,
+                status: { not: 'cancelled' },
+                OR: [
+                  ...(d.externalRef ? [{ externalRef: text(d.externalRef) }] : []),
+                  ...(unit ? [{ unitId: unit.id, startDate: fromDay(text(d.startDate)), endDate: fromDay(text(d.endDate)) }] : []),
+                ],
+              },
+            });
+            const add = stay ? missing(stay, d) : {};
+            if (!stay || !Object.keys(add).length) continue;
+            if (!stay.clientId && add.guestPhone) {
+              add.clientId = await this.bookings.linkClient(
+                db,
+                tenantId,
+                { guestName: add.guestName ?? stay.guestName, guestPhone: add.guestPhone, source: stay.source },
+                id,
+              );
+            }
+            const before = Object.fromEntries(Object.keys(add).map((k) => [k, stay[k as keyof StayFill]])) as Partial<StayFill>;
+            (summary.updated ??= []).push({ id: stay.id, before });
+            await this.bookings.applyEffects(db, await db.booking.update({ where: { id: stay.id }, data: add }), bookingIncome);
+          }
+          for (const { data: d } of rows.filter((r) => r.entity === 'bookings' && r.state !== 'update')) {
             const unit = matchName(text(d.unit), units) ?? (await addUnit(text(d.unit)));
             const start = text(d.startDate);
             const end = text(d.endDate);
@@ -806,6 +880,10 @@ export class ImportsService implements OnApplicationBootstrap {
         await db.transaction.deleteMany({ where: { tenantId, OR: [{ importId: id }, { source: 'booking', bookingId: { in: stays } }] } });
         await db.serviceRequest.deleteMany({ where: { tenantId, autoKey: { in: stays.map((b) => `clean:${b}`) }, status: 'open' } });
         await db.booking.deleteMany({ where: { tenantId, importId: id } });
+        for (const u of s.updated ?? []) {
+          const have = await db.booking.findFirst({ where: { id: u.id, tenantId } });
+          if (have) await this.bookings.applyEffects(db, await db.booking.update({ where: { id: u.id }, data: u.before }));
+        }
         await db.inventoryItem.deleteMany({ where: { importId: id, category: { tenantId } } });
         await db.client.deleteMany({ where: { tenantId, importId: id, messages: { none: {} }, bookings: { none: {} } } });
         await db.staff.deleteMany({

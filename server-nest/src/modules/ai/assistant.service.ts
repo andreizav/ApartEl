@@ -3,7 +3,7 @@ import type { AssistantMessage, Tenant } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z, ZodType } from 'zod';
 import { AppError, badRequest, notFound } from '../../shared/app-error';
-import { fromDay, nights, toDay, todayIn, zonedTime } from '../../shared/dates';
+import { fromDay, nights, showDay, showStay, toDay, todayIn, zonedTime } from '../../shared/dates';
 import { parseJson } from '../../shared/json';
 import { tr } from '../../shared/lang';
 import { PrismaService } from '../../shared/prisma.service';
@@ -445,7 +445,7 @@ export class AssistantService {
             input.title,
             unit?.name,
             member && `${L('Исполнитель', 'Assignee')}: ${member.name}`,
-            a.date ? `${str(a.date)} ${str(a.time ?? '')}`.trim() : null,
+            a.date ? [showDay(str(a.date), actor.language), str(a.time)].filter(Boolean).join(', ') : null,
             input.description,
           ],
           input,
@@ -472,7 +472,7 @@ export class AssistantService {
           L('Добавить бронь', 'Add a booking'),
           [
             unit.name,
-            `${from} — ${to} (${nights(from, to)} ${L('ноч.', 'nights')})`,
+            `${showStay(from, to, actor.language)}, ${L('ночей', 'nights')}: ${nights(from, to)}`,
             [input.guestName, input.guestPhone].filter(Boolean).join(', '),
             input.price ? `${input.price} ${tenant.defaultCurrency}` : L('Без суммы', 'No price'),
           ],
@@ -493,7 +493,7 @@ export class AssistantService {
         return propose(
           'transaction',
           input.type === 'income' ? L('Записать доход', 'Record income') : L('Записать расход', 'Record an expense'),
-          [`${input.amount} ${input.currency}`, input.date, input.category, input.description, unit?.name],
+          [`${input.amount} ${input.currency}`, showDay(input.date, actor.language), input.category, input.description, unit?.name],
           input,
         );
       }

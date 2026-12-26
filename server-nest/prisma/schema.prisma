@@ -41,16 +41,18 @@ model Tenant {
   transactionCategories TransactionCategory[]
 
   // Workspace profile
-  createdAt    DateTime  @default(now())
-  timezone     String    @default("Europe/Kyiv")
-  locale       String    @default("ru")
-  checkInTime  String    @default("14:00")
-  checkOutTime String    @default("11:00")
-  houseInfo    String?
-  autoCleaning Boolean   @default(true)
-  autoIncome   Boolean   @default(true)
-  syncMinutes  Int       @default(0) // 0 = manual channel sync only
-  lastSyncAt   DateTime?
+  createdAt         DateTime  @default(now())
+  timezone          String    @default("Europe/Kyiv")
+  locale            String    @default("ru")
+  checkInTime       String    @default("14:00")
+  checkOutTime      String    @default("11:00")
+  houseInfo         String?
+  autoCleaning      Boolean   @default(true)
+  /// One item per line; copied into every automatic cleaning.
+  cleaningChecklist String    @default("")
+  autoIncome        Boolean   @default(true)
+  syncMinutes       Int       @default(0) // 0 = manual channel sync only
+  lastSyncAt        DateTime?
 
   // Messaging. Secrets are stored encrypted (see shared/crypto).
   replyMode      String  @default("draft") // 'off' | 'draft' | 'auto'

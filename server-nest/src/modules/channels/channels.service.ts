@@ -3,7 +3,7 @@ import type { IcalConnection, Tenant } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { AppError, badRequest, notFound, errorText } from '../../shared/app-error';
 import { CryptoService } from '../../shared/crypto.service';
-import { addDays, fromDay, toDay, todayIn } from '../../shared/dates';
+import { addDays, fromDay, showStay, toDay, todayIn } from '../../shared/dates';
 import { EventsService } from '../../shared/events.service';
 import { tr } from '../../shared/lang';
 import { NotifyService } from '../../shared/notify.service';
@@ -241,9 +241,18 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
         continue;
       }
       const clash = await this.bookings.findOverlap(tenantId, feed.unitId, e.start, e.end);
-      // The channel is only repeating dates it received from this workspace.
-      if (clash && toDay(clash.startDate) === e.start && toDay(clash.endDate) === e.end) continue;
       const info = describeEvent(channel, e);
+      if (clash && toDay(clash.startDate) === e.start && toDay(clash.endDate) === e.end) {
+        // A stay typed by hand or read from a report is the same stay: from now on the channel keeps its dates.
+        // Otherwise the channel is only repeating dates it received from this workspace.
+        if (!clash.feedId && clash.source === String(channel) && !info.blocked) {
+          await this.prisma.booking.update({
+            where: { id: clash.id },
+            data: { feedId: feed.id, externalUid: e.uid, externalRef: clash.externalRef ?? info.ref },
+          });
+        }
+        continue;
+      }
       if (clash && info.blocked) continue;
       const created = await this.prisma.$transaction(async (db) => {
         const row = await db.booking.create({
@@ -282,7 +291,7 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
         await this.notify.send(tenantId, {
           kind: 'booking',
           title: tr(tenant.locale, 'Бронь отменена на площадке', 'Booking cancelled on the channel'),
-          body: `${unit?.name}: ${toDay(b.startDate)} — ${toDay(b.endDate)}`,
+          body: `${unit?.name}: ${showStay(b.startDate, b.endDate, tenant.locale)}`,
           link: `/calendar?booking=${b.id}`,
         });
       }
@@ -301,7 +310,7 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
     await this.notify.send(tenant.id, {
       kind: 'conflict',
       title: tr(tenant.locale, 'Двойная бронь!', 'Double booking!'),
-      body: `${unit?.name}: ${e.start} — ${e.end}`,
+      body: `${unit?.name}: ${showStay(e.start, e.end, tenant.locale)}`,
       link: `/calendar?date=${e.start}`,
     });
   }
@@ -311,7 +320,7 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
     await this.notify.send(tenant.id, {
       kind: 'booking',
       title: tr(tenant.locale, `Новая бронь (${channel})`, `New booking (${channel})`),
-      body: `${unit?.name}: ${e.start} — ${e.end}`,
+      body: `${unit?.name}: ${showStay(e.start, e.end, tenant.locale)}`,
       link: `/calendar?date=${e.start}`,
     });
   }

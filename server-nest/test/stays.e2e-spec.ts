@@ -102,6 +102,22 @@ describe('stays, money and channels', () => {
     expect((await o.get(`/finance?from=${today}&to=${addDays(today, 1)}`)).body[0].amount).toBe(15);
   });
 
+  it('gives every cleaning the checklist and the pay of the cleaner', async () => {
+    const o = await w.owner();
+    const cleaner = (await o.post('/team', { name: 'Ira', payRate: 350 }).expect(201)).body.id as string;
+    const unitId = await w.unit(o, 'Loft', { assignedCleanerId: cleaner });
+    await o.patch('/workspace', { cleaningChecklist: 'Linen\n\n Dishes ' }).expect(200);
+    await o.post('/bookings', { unitId, startDate: addDays(today, 1), endDate: addDays(today, 3) }).expect(201);
+    expect((await o.get('/tasks').expect(200)).body[0]).toMatchObject({
+      assigneeId: cleaner,
+      cost: 350,
+      checklist: [
+        { text: 'Linen', done: false },
+        { text: 'Dishes', done: false },
+      ],
+    });
+  });
+
   it('follows a channel calendar', async () => {
     const o = await w.owner();
     const unitId = await w.unit(o);
@@ -136,6 +152,12 @@ describe('stays, money and channels', () => {
     expect((await apply([])).error).toBeTruthy();
     expect(await stays()).toHaveLength(3);
     expect(await apply([])).toMatchObject({ cancelled: 3, error: null });
+
+    // A stay typed in by hand before the calendar was connected is recognised, not repeated.
+    await o.post('/bookings', { unitId, startDate: d(40), endDate: d(43), guestName: 'Анна', source: 'airbnb' }).expect(201);
+    expect(await apply([{ uid: 'k', start: d(40), end: d(43) }])).toMatchObject({ added: 0 });
+    expect(await apply([{ uid: 'k', start: d(41), end: d(43) }])).toMatchObject({ added: 0, moved: 1 });
+    expect((await stays()).at(-1)).toMatchObject({ guestName: 'Анна', startDate: d(41) });
 
     // A stay made here and a different one on the channel: both stay visible, with a warning.
     await o.post('/bookings', { unitId, startDate: d(30), endDate: d(33), guestName: 'Прямой' }).expect(201);

@@ -48,13 +48,14 @@ describe('money', () => {
 });
 
 describe('names', () => {
-  const units = [{ name: 'Аркадия 1' }, { name: 'Аркадия 12' }, { name: 'Sea View' }];
+  const units = [{ name: 'Аркадия 1' }, { name: 'Аркадия 12' }, { name: 'Sea View' }, { name: 'Студия' }];
   it.each([
     ['кв. Аркадия 12', 'Аркадия 12'],
     ['аркадия №1', 'Аркадия 1'],
     ['Аркадия', undefined],
     ['Аркадия 2', undefined],
     ['SEA VIEW apartment', 'Sea View'],
+    ['Студия', 'Студия'],
     ['', undefined],
   ])('%s', (raw, want) => expect(matchName(raw, units)?.name).toBe(want));
   it('recognises sources and cancellations', () => {

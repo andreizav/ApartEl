@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { PrismaService } from '../src/shared/prisma.service';
 import { Session, World, until } from './harness';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument */
@@ -100,6 +101,47 @@ describe('documents', () => {
       externalRef: 'HM123',
     });
     expect(j.rows[1].data.status).toBe('cancelled');
+  });
+
+  it('completes calendar stays with names and prices from a channel report', async () => {
+    const o = await w.owner();
+    const unitId = await w.unit(o, 'Аркадия 12');
+    const prisma = w.app.get(PrismaService);
+    const tenantId = (await o.get('/bootstrap').expect(200)).body.workspace.id as string;
+    const day = (d: string) => new Date(`${d}T00:00:00Z`);
+    // What a calendar gives: dates and a code, no name and no price.
+    await prisma.booking.create({
+      data: {
+        id: `b-${tenantId}`,
+        tenantId,
+        unitId,
+        guestName: 'Airbnb',
+        startDate: day('2027-05-03'),
+        endDate: day('2027-05-09'),
+        status: 'confirmed',
+        price: 0,
+        source: 'airbnb',
+        externalRef: 'HM123',
+      },
+    });
+    const csv =
+      'Confirmation code,Status,Guest name,Contact,Start date,End date,Listing,Earnings\nHM123,Confirmed,Ann Lee,+1 202 555 0100,5/3/2027,5/9/2027,Cozy Sea View Studio,"$1,234.50"\nHM123,Confirmed,Ann Lee,+1 202 555 0100,5/3/2027,5/9/2027,Cozy Sea View Studio,"$1,234.50"\n';
+    const j = await load(o, 'airbnb.csv', Buffer.from(csv));
+    expect(j.rows.map((r: { state: string }) => r.state)).toEqual(['update', 'duplicate']);
+    expect(j.rows[0].data.unit).toBe('Аркадия 12');
+
+    await o.post(`/imports/${j.id}/commit`, { bookingIncome: true }).expect(201);
+    const stays = (await o.get('/bookings').expect(200)).body;
+    expect(stays).toHaveLength(1);
+    expect(stays[0]).toMatchObject({ guestName: 'Ann Lee', price: 1234.5, currency: 'USD' });
+    expect(stays[0].clientId).toBeTruthy();
+    const money = () => o.get('/finance?from=2027-05-01&to=2027-05-31').expect(200);
+    expect((await money()).body.map((t: { amount: number }) => t.amount)).toEqual([1234.5]);
+    expect((await o.get('/bootstrap').expect(200)).body.groups.flatMap((g: { units: unknown[] }) => g.units)).toHaveLength(1);
+
+    await o.post(`/imports/${j.id}/undo`).expect(201);
+    expect((await o.get('/bookings').expect(200)).body[0]).toMatchObject({ guestName: 'Airbnb', price: 0, clientId: null });
+    expect((await money()).body).toHaveLength(0);
   });
 
   it('asks the model only for the layout of an unusual table', async () => {

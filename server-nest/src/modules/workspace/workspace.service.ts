@@ -37,6 +37,7 @@ export const WorkspacePatch = z
     checkInTime: zTime,
     checkOutTime: zTime,
     houseInfo: zText(8000),
+    cleaningChecklist: zText(4000),
     autoCleaning: z.boolean(),
     autoIncome: z.boolean(),
     replyMode: z.enum(['off', 'draft', 'auto']),
@@ -87,6 +88,7 @@ export class WorkspaceService {
         ...(manager
           ? {
               houseInfo: t.houseInfo ?? '',
+              cleaningChecklist: t.cleaningChecklist,
               autoCleaning: t.autoCleaning,
               autoIncome: t.autoIncome,
               replyMode: t.replyMode,

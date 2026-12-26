@@ -1,6 +1,7 @@
 // Applies database migrations. Databases created earlier with `prisma db push`
 // have the tables but no migration history, so their state is recorded first.
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import pg from 'pg';
 
 const raw = process.env.DATABASE_URL?.trim();
@@ -12,8 +13,9 @@ const url = new URL(raw);
 const schema = url.searchParams.get('schema') || process.env.SERVEL_DB_SCHEMA?.trim() || 'public';
 url.searchParams.delete('schema');
 
+const cli = createRequire(import.meta.url).resolve('prisma/build/index.js');
 const prisma = (...args) => {
-  const run = spawnSync('npx', ['prisma', ...args], { stdio: 'inherit' });
+  const run = spawnSync(process.execPath, [cli, ...args], { stdio: 'inherit' });
   if (run.status !== 0) process.exit(run.status ?? 1);
 };
 

@@ -4,7 +4,7 @@ import type { Booking, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { badRequest, conflict, notFound } from '../../shared/app-error';
-import { fromDay, toDay, zonedTime } from '../../shared/dates';
+import { fromDay, showStay, toDay, zonedTime } from '../../shared/dates';
 import { EventsService } from '../../shared/events.service';
 import { round2 } from '../../shared/json';
 import { tr } from '../../shared/lang';
@@ -103,10 +103,9 @@ export class BookingsService {
     await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${unitId}))`;
     const other = await this.findOverlap(tenantId, unitId, start, end, exceptId, db);
     if (other) {
-      const span = `${toDay(other.startDate)} — ${toDay(other.endDate)}`;
       throw conflict(
-        `Даты заняты: ${other.guestName || 'блокировка'}, ${span}`,
-        `Dates are taken: ${other.guestName || 'blocked'}, ${span}`,
+        `Даты заняты: ${other.guestName || 'закрыто'}, ${showStay(other.startDate, other.endDate, 'ru')}`,
+        `Dates are taken: ${other.guestName || 'closed'}, ${showStay(other.startDate, other.endDate, 'en')}`,
       );
     }
   }
@@ -276,6 +275,8 @@ export class BookingsService {
         });
       } else if (dueDate.getTime() > Date.now() - 86_400_000) {
         // Stays that ended long ago need no cleaning.
+        const cleaner =
+          !unit.cleaningFee && unit.assignedCleanerId ? await db.staff.findUnique({ where: { id: unit.assignedCleanerId } }) : null;
         await db.serviceRequest.create({
           data: {
             tenantId: b.tenantId,
@@ -287,7 +288,15 @@ export class BookingsService {
             bookingId: b.id,
             dueDate,
             assigneeId: unit.assignedCleanerId,
-            cost: unit.cleaningFee || null,
+            cost: unit.cleaningFee || cleaner?.payRate || null,
+            checklist: JSON.stringify(
+              tenant.cleaningChecklist
+                .split('\n')
+                .map((line) => line.trim().slice(0, 200))
+                .filter(Boolean)
+                .slice(0, 60)
+                .map((text) => ({ text, done: false })),
+            ),
           },
         });
       }
@@ -314,7 +323,7 @@ export class BookingsService {
           currency,
           category: r.category,
           subCategory: b.source,
-          description: `${guest}, ${toDay(b.startDate)} — ${toDay(b.endDate)}`,
+          description: `${guest}, ${showStay(b.startDate, b.endDate, lang)}`,
           property: unit.name,
           unitId: b.unitId,
           bookingId: b.id,

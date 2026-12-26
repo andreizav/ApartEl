@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { AppError, badRequest } from '../../shared/app-error';
 import type { Picture } from '../ai/llm.service';
 import { CalendarEvent, parseCalendar } from '../channels/ical';
+import { Grid, readBoards } from './board';
 
 export interface Table {
   name: string;
@@ -68,18 +69,58 @@ function readBook(data: Buffer, name: string): Contents {
     // `raw` keeps "03.01.2027" as written instead of guessing the American order.
     book = XLSX.read(text, { type: 'string', raw: true });
   } else {
-    book = XLSX.read(data, { type: 'buffer', cellDates: true, UTC: true, dense: true });
+    book = XLSX.read(data, { type: 'buffer', cellDates: true, UTC: true, dense: true, cellStyles: true });
   }
-  const tables = book.SheetNames.filter((_, i) => !book.Workbook?.Sheets?.[i]?.Hidden).map((sheet) => ({
-    name: sheet,
-    rows: cleanRows(
-      XLSX.utils
-        .sheet_to_json(book.Sheets[sheet], { header: 1, raw: true, defval: null, blankrows: false, UTC: true })
-        .slice(0, MAX_ROWS)
-        .map((r) => Array.from(r as unknown[], cell)),
-    ),
-  }));
+  const visible = book.SheetNames.filter((_, i) => !book.Workbook?.Sheets?.[i]?.Hidden);
+  const boards = readBoards(
+    visible.map((n) => gridOf(n, book.Sheets[n])),
+    name,
+  );
+  const tables = visible
+    .filter((n) => !boards?.sheets.has(n))
+    .map((sheet) => ({
+      name: sheet,
+      rows: cleanRows(
+        XLSX.utils
+          .sheet_to_json(book.Sheets[sheet], { header: 1, raw: true, defval: null, blankrows: false, UTC: true })
+          .slice(0, MAX_ROWS)
+          .map((r) => Array.from(r as unknown[], cell)),
+      ),
+    }));
+  if (boards) tables.unshift({ name: [...boards.sheets].join(', '), rows: boards.rows });
   return { ...empty(), tables: tables.filter((t) => t.rows.length) };
+}
+
+/** Cells with their merged blocks and colours, which show how long a stay is in a hand-made chart. */
+function gridOf(name: string, sheet: XLSX.WorkSheet): Grid {
+  const grid: Grid = { name, text: [], area: [] };
+  if (!sheet['!ref']) return grid;
+  const { e } = XLSX.utils.decode_range(sheet['!ref']);
+  const end = { r: Math.min(e.r, 1500), c: Math.min(e.c, 420) };
+  const range = { s: { r: 0, c: 0 }, e: end };
+  const values: unknown[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null, blankrows: true, UTC: true, range });
+  const cells = (sheet['!data'] ?? []) as ({ s?: { patternType?: string; fgColor?: { rgb?: string } } } | undefined)[][];
+  for (let r = 0; r <= end.r; r++) {
+    grid.text.push(Array.from({ length: end.c + 1 }, (_, c) => cell(values[r]?.[c])));
+    grid.area.push(
+      Array.from({ length: end.c + 1 }, (_, c) => {
+        const s = cells[r]?.[c]?.s;
+        return s?.patternType === 'solid' && s.fgColor && !/^(FF)?FFFFFF$/i.test(s.fgColor.rgb ?? '')
+          ? `#${JSON.stringify(s.fgColor)}`
+          : '';
+      }),
+    );
+  }
+  for (const [i, m] of (sheet['!merges'] ?? []).entries()) {
+    for (let r = m.s.r; r <= Math.min(m.e.r, end.r); r++) {
+      for (let c = m.s.c; c <= Math.min(m.e.c, end.c); c++) {
+        grid.area[r][c] = `m${i}`;
+        // One property may take several lines; a guest's block keeps its text in the first cell.
+        if (r > m.s.r && c === m.s.c && m.s.c === m.e.c) grid.text[r][c] = grid.text[m.s.r][c];
+      }
+    }
+  }
+  return grid;
 }
 
 const strip = (html: string) =>
