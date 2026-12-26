@@ -17,12 +17,14 @@ Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40
 
 ## Known Risks
 - Airbnb and Booking have no open API: calendars by iCal, names and prices from their reports.
-- iCal links given out and WhatsApp Cloud need a public https address; the NUC is reachable only at home.
+- iCal links given out and WhatsApp Cloud need a public https address: only the Railway copy has one, the NUC is reachable only at home.
+- Railway and the NUC have separate databases that are not synchronized. Connect a Telegram bot or WhatsApp number to one of them only.
 - WhatsApp by QR is unofficial: a number may be blocked for mass messages.
 - On the NUC the local model runs on the Mac: `LOCAL_AI_URL` and `LOCAL_AI_KEY` are set in the project environment; it answers only while the Mac is on.
 
 ## Next Atomic Step
 0. The owner loads the ten files (order: hierarchy, items, rates, `Summary`, cash journals, the rest) and says which units are `BH9_1–3` and `L8_1–3`: the old and new names cannot be matched by rules.
-1. v2 runs on the NUC since 2026-12-26 (`https://apartel.servel.local`, health OK, records kept). Way back: image `servel-proj-apartel:before-v2` together with the newest `/srv/backups/apartel-before-v2-*.dump`.
+1. Online copy since 2026-12-26: `https://apartel-production.up.railway.app` (Railway project `ApartEl`: app and Postgres), started empty by the owner's choice. The first person to register becomes the owner, then sign-up closes (`ALLOW_REGISTRATION=false`). Update it with `scripts/deploy.sh`; a push changes nothing there. The local model is out of reach from Railway: AI needs a cloud key.
+   v2 runs on the NUC since 2026-12-26 (`https://apartel.servel.local`, health OK, records kept). Way back: image `servel-proj-apartel:before-v2` together with the newest `/srv/backups/apartel-before-v2-*.dump`.
 2. Connect a real Telegram bot and one real Airbnb or Booking calendar, then check both directions.
 3. The 132 old pull requests by bots were closed on 2026-12-26; their branches are still on GitHub.
