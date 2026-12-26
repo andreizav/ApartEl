@@ -20,6 +20,6 @@ Compact disk sync between **Antigravity IDE** and **Claude Code**. Keep under 40
 - On the NUC the local model runs on the Mac: `LOCAL_AI_URL` and `LOCAL_AI_KEY` have to be set in the project environment.
 
 ## Next Atomic Step
-1. Owner decides about deploying v2 to the NUC (now it runs the refactored v1); back up the `apartel` schema first.
+1. Deploy v2 to the NUC (approved by the owner 2026-12-26; not done yet, it needs the Servel admin sign-in). Backup: `/srv/backups/apartel-before-v2-20261226.dump`, previous image: `servel-proj-apartel:before-v2`. Set `LOCAL_AI_URL` and `LOCAL_AI_KEY` first.
 2. Connect a real Telegram bot and one real Airbnb or Booking calendar, then check both directions.
-3. 132 open pull requests by bots (Bolt, Jules, February to July 2026) target removed code: close them after the owner agrees.
+3. The 132 old pull requests by bots were closed on 2026-12-26; their branches are still on GitHub.
