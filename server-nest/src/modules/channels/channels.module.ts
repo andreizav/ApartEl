@@ -1,11 +1,8 @@
 import { Module } from '@nestjs/common';
-import { ChannelsService } from './channels.service';
+import { BookingsModule } from '../bookings/bookings.module';
+import { PropertiesModule } from '../properties/properties.module';
 import { ChannelsController } from './channels.controller';
-import { SharedModule } from '../../shared/shared.module';
+import { ChannelsService } from './channels.service';
 
-@Module({
-    imports: [SharedModule],
-    controllers: [ChannelsController],
-    providers: [ChannelsService],
-})
-export class ChannelsModule { }
+@Module({ imports: [BookingsModule, PropertiesModule], controllers: [ChannelsController], providers: [ChannelsService] })
+export class ChannelsModule {}

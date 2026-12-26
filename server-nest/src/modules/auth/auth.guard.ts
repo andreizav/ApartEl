@@ -1,54 +1,31 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { PrismaService } from '../../shared/prisma.service';
-import { sanitizeStaff, sanitizeTenant } from '../../shared/sanitize';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { Request } from 'express';
+import { forbidden, unauthorized } from '../../shared/app-error';
+import { ACCESS_KEY, Access, Actor, PUBLIC_KEY, allows } from './access';
 import { AuthService } from './auth.service';
 
+/** Applied to every route: anything not marked `@Public()` needs a signed-in member. */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly authService: AuthService,
+    private readonly reflector: Reflector,
+    private readonly auth: AuthService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest();
-    const authHeader: string | undefined = request.headers?.authorization;
-    const token = authHeader?.startsWith('Bearer ')
-      ? authHeader.slice(7).trim()
-      : undefined;
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets)) return true;
 
-    if (!token) {
-      throw new UnauthorizedException('Authorization token required');
-    }
+    const request = context.switchToHttp().getRequest<Request & { actor?: Actor }>();
+    const header = request.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token) throw unauthorized('Войдите в систему', 'Please sign in');
 
-    try {
-      const decoded = this.authService.verifyToken(token);
-
-      const [user, tenant] = await Promise.all([
-        this.prisma.staff.findFirst({
-          where: { id: decoded.userId, tenantId: decoded.tenantId },
-        }),
-        this.prisma.tenant.findUnique({ where: { id: decoded.tenantId } }),
-      ]);
-
-      if (!user || !tenant) {
-        throw new UnauthorizedException('User or workspace not found');
-      }
-
-      request.user = sanitizeStaff(user);
-      request.tenant = sanitizeTenant(tenant);
-      request.userId = decoded.userId;
-      request.tenantId = decoded.tenantId;
-
-      return true;
-    } catch (err) {
-      if (err instanceof UnauthorizedException) throw err;
-      throw new UnauthorizedException('Invalid or expired token');
-    }
+    const actor = await this.auth.actorFromToken(token);
+    const need = this.reflector.getAllAndOverride<Access>(ACCESS_KEY, targets) ?? 'manager';
+    if (!allows(actor.access, need)) throw forbidden();
+    request.actor = actor;
+    return true;
   }
 }

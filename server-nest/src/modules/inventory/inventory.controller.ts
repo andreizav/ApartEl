@@ -1,68 +1,43 @@
-import { Body, Controller, Get, Post, Put, UseGuards } from '@nestjs/common';
-import { IsNotEmpty, IsNumber, IsString, Min } from 'class-validator';
-import { InventoryService } from './inventory.service';
-import { AuthGuard } from '../auth/auth.guard';
-import { TenantId } from '../auth/user.decorator';
-
-class RefillInventoryDto {
-  @IsString()
-  @IsNotEmpty()
-  categoryId!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  itemId!: string;
-
-  @IsNumber()
-  @Min(1)
-  quantity!: number;
-
-  @IsNumber()
-  @Min(0)
-  price!: number;
-}
-
-class UpdateStockDto {
-  @IsString()
-  @IsNotEmpty()
-  itemId!: string;
-
-  @IsNumber()
-  quantityDelta!: number;
-}
+import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Zod } from '../../shared/zod';
+import { type Actor, Me, MinAccess, TenantId, allows } from '../auth/access';
+import { InventoryService, ItemInput, ItemPatch, Move } from './inventory.service';
 
 @Controller('inventory')
-@UseGuards(AuthGuard)
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(private readonly inventory: InventoryService) {}
 
+  @MinAccess('staff')
   @Get()
-  findAll(@TenantId() tenantId: string) {
-    return this.inventoryService.findAll(tenantId);
+  async list(@Me() me: Actor) {
+    const rows = await this.inventory.list(me.tenantId);
+    return allows(me.access, 'manager') ? rows : rows.map((r) => ({ ...r, price: 0 }));
   }
 
-  @Put()
-  update(@TenantId() tenantId: string, @Body() inventory: any[]) {
-    return this.inventoryService.update(tenantId, inventory);
+  @Post()
+  create(@TenantId() t: string, @Body(new Zod(ItemInput)) body: ItemInput) {
+    return this.inventory.create(t, body);
   }
 
-  @Post('refill')
-  refill(@TenantId() tenantId: string, @Body() body: RefillInventoryDto) {
-    return this.inventoryService.refillItem(
-      tenantId,
-      body.categoryId,
-      body.itemId,
-      body.quantity,
-      body.price,
-    );
+  @Patch(':id')
+  update(@Me() me: Actor, @Param('id') id: string, @Body(new Zod(ItemPatch)) body: ItemPatch) {
+    return this.inventory.update(me, id, body);
   }
 
-  @Post('stock')
-  updateStock(@TenantId() tenantId: string, @Body() body: UpdateStockDto) {
-    return this.inventoryService.updateStock(
-      tenantId,
-      body.itemId,
-      body.quantityDelta,
-    );
+  @MinAccess('staff')
+  @Post(':id/move')
+  move(@Me() me: Actor, @Param('id') id: string, @Body(new Zod(Move)) body: Move) {
+    // Cleaners mark what they used; purchases with prices are for managers.
+    return this.inventory.move(me, id, allows(me.access, 'manager') ? body : { ...body, reason: 'use', price: undefined });
+  }
+
+  @Get(':id/history')
+  history(@TenantId() t: string, @Param('id') id: string) {
+    return this.inventory.history(t, id);
+  }
+
+  @Delete(':id')
+  remove(@TenantId() t: string, @Param('id') id: string) {
+    return this.inventory.remove(t, id);
   }
 }

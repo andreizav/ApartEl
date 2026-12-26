@@ -7,12 +7,12 @@ datasource db {
 }
 
 model Tenant {
-  id              String   @id
+  id              String @id
   name            String
   plan            String
   status          String
   maxUnits        Int
-  defaultCurrency String   @default("USD")
+  defaultCurrency String @default("USD")
 
   // Features stored as JSON since it's a small config object
   features String // serializing { staffBot: boolean, ... }
@@ -39,6 +39,37 @@ model Tenant {
 
   inventoryCategories   InventoryCategory[]
   transactionCategories TransactionCategory[]
+
+  // Workspace profile
+  createdAt    DateTime  @default(now())
+  timezone     String    @default("Europe/Kyiv")
+  locale       String    @default("ru")
+  checkInTime  String    @default("14:00")
+  checkOutTime String    @default("11:00")
+  houseInfo    String?
+  autoCleaning Boolean   @default(true)
+  autoIncome   Boolean   @default(true)
+  syncMinutes  Int       @default(0) // 0 = manual channel sync only
+  lastSyncAt   DateTime?
+
+  // Messaging. Secrets are stored encrypted (see shared/crypto).
+  replyMode      String  @default("draft") // 'off' | 'draft' | 'auto'
+  aiLocalOnly    Boolean @default(false)
+  tgEnabled      Boolean @default(false)
+  tgBotName      String?
+  tgLinkCode     String?
+  tgError        String?
+  waMode         String  @default("off") // 'off' | 'qr' | 'cloud'
+  waPhone        String?
+  waCloudPhoneId String?
+  waCloudToken   String?
+  waCloudSecret  String?
+  waVerifyToken  String?
+  waError        String?
+
+  aiProviders   AiProvider[]
+  imports       ImportJob[]
+  notifications Notification[]
 }
 
 model Staff {
@@ -57,6 +88,16 @@ model Staff {
   lastActive  DateTime?
 
   assignedRequests ServiceRequest[]
+
+  access          String    @default("staff") // 'owner' | 'manager' | 'staff'
+  language        String    @default("ru")
+  payRate         Float?
+  telegramId      String?
+  linkCode        String?   @unique
+  inviteHash      String?   @unique
+  inviteExpiresAt DateTime?
+  tokenVersion    Int       @default(0)
+  messages        Message[]
 
   @@index([tenantId])
   @@index([email])
@@ -103,6 +144,18 @@ model Unit {
   airbnbListingId  String?
   bookingListingId String?
 
+  sortOrder   Int      @default(0)
+  maxGuests   Int?
+  bedrooms    Int?
+  description String?
+  checkInInfo String?
+  houseRules  String?
+  notes       String?
+  airbnbUrl   String?
+  bookingUrl  String?
+  icalToken   String?  @unique
+  createdAt   DateTime @default(now())
+
   @@index([groupId])
 }
 
@@ -127,10 +180,23 @@ model Booking {
 
   requests ServiceRequest[]
 
+  currency    String?
+  guests      Int?
+  commission  Float   @default(0)
+  paid        Float   @default(0)
+  clientId    String?
+  client      Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  externalUid String?
+  externalRef String?
+  feedId      String?
+  importId    String?
+
+  @@unique([feedId, externalUid])
   @@index([tenantId])
   @@index([unitId])
   @@index([tenantId, startDate, endDate])
   @@index([unitId, status, startDate, endDate])
+  @@index([clientId])
 }
 
 model Client {
@@ -156,15 +222,26 @@ model Client {
   messages Message[]
   requests ServiceRequest[]
 
+  language  String?
+  notes     String?
+  aiDraft   String?
+  aiDraftAt DateTime?
+  aiMuted   Boolean   @default(false)
+  importId  String?
+  bookings  Booking[]
+
   @@index([tenantId])
   @@index([tenantId, phoneNumber])
   @@index([tenantId, lastActive])
 }
 
 model Message {
-  id       String @id
-  clientId String
-  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id       String  @id
+  tenantId String?
+  clientId String?
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  staffId  String?
+  staff    Staff?  @relation(fields: [staffId], references: [id], onDelete: Cascade)
 
   text      String
   sender    String
@@ -175,7 +252,13 @@ model Message {
   // JSON field for attachment { name, type, size }
   attachment String?
 
+  authorId   String?
+  authorName String?
+  error      String?
+
   @@index([clientId])
+  @@index([clientId, timestamp])
+  @@index([staffId, timestamp])
 }
 
 model ServiceRequest {
@@ -183,9 +266,9 @@ model ServiceRequest {
   tenantId    String
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   type        String    @default("inquiry") // 'inquiry' | 'cleaning' | 'maintenance' | 'checkin' | 'other'
-  status      String    @default("open")    // 'open' | 'in_progress' | 'resolved' | 'archived'
-  priority    String    @default("normal")  // 'low' | 'normal' | 'high' | 'urgent'
-  source      String    @default("manual")  // 'manual' | 'telegram' | 'booking' | 'ota'
+  status      String    @default("open") // 'open' | 'in_progress' | 'resolved' | 'archived'
+  priority    String    @default("normal") // 'low' | 'normal' | 'high' | 'urgent'
+  source      String    @default("manual") // 'manual' | 'telegram' | 'booking' | 'ota'
   title       String
   description String?
   unitId      String?
@@ -200,6 +283,14 @@ model ServiceRequest {
   resolvedAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  checklist     String? // JSON [{ text, done }]
+  photos        String? // JSON [fileId]
+  result        String?
+  cost          Float?
+  startedAt     DateTime?
+  completedById String?
+  autoKey       String?   @unique // set for tasks created from bookings
 
   @@index([tenantId, status])
   @@index([unitId])
@@ -225,9 +316,16 @@ model Transaction {
   unit      Unit?   @relation(fields: [unitId], references: [id])
   bookingId String?
 
+  source    String   @default("manual") // 'manual' | 'booking' | 'import' | 'receipt' | 'inventory' | 'task'
+  sourceRef String?  @unique
+  fileId    String?
+  importId  String?
+  createdAt DateTime @default(now())
+
   @@index([tenantId])
   @@index([unitId])
   @@index([tenantId, date])
+  @@index([tenantId, bookingId])
 }
 
 model TransactionCategory {
@@ -274,6 +372,11 @@ model InventoryItem {
   unitId String?
   unit   Unit?   @relation(fields: [unitId], references: [id])
 
+  minQuantity Int                 @default(0)
+  measure     String?
+  importId    String?
+  movements   InventoryMovement[]
+
   @@index([categoryId])
   @@index([unitId])
 }
@@ -304,5 +407,132 @@ model IcalConnection {
   exportUrl String?
   lastSync  String?
 
+  channel    String    @default("other") // 'airbnb' | 'booking' | 'vrbo' | 'other'
+  lastSyncAt DateTime?
+  lastError  String?
+  lastCount  Int       @default(0)
+
   @@index([unitId])
+}
+
+model InventoryMovement {
+  id        String        @id @default(uuid())
+  tenantId  String
+  itemId    String
+  item      InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  delta     Int
+  reason    String // 'purchase' | 'use' | 'count'
+  price     Float?
+  note      String?
+  staffId   String?
+  createdAt DateTime      @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([itemId])
+}
+
+model AiProvider {
+  id        String    @id @default(uuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind      String // 'local' | 'openai' | 'anthropic' | 'gemini' | 'openrouter' | 'groq' | 'deepseek' | 'mistral' | 'custom'
+  name      String
+  baseUrl   String
+  apiKey    String? // encrypted
+  model     String    @default("") // empty = pick automatically
+  enabled   Boolean   @default(true)
+  priority  Int       @default(0)
+  lastOkAt  DateTime?
+  lastError String?
+  createdAt DateTime  @default(now())
+
+  @@index([tenantId, priority])
+}
+
+model AiUsage {
+  id           String   @id @default(uuid())
+  tenantId     String
+  providerName String
+  model        String
+  purpose      String
+  ok           Boolean
+  ms           Int
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+model AssistantMessage {
+  id        String   @id @default(uuid())
+  tenantId  String
+  staffId   String
+  role      String // 'user' | 'assistant'
+  text      String
+  actions   String? // JSON proposals waiting for a decision
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, staffId, createdAt])
+}
+
+model ImportJob {
+  id           String    @id @default(uuid())
+  tenantId     String
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fileId       String
+  fileName     String
+  status       String    @default("queued") // 'queued' | 'reading' | 'review' | 'done' | 'failed' | 'undone'
+  progress     Int       @default(0)
+  method       String? // 'columns' | 'ai' | 'calendar'
+  providerName String?
+  result       String? // JSON rows proposed for review
+  summary      String? // JSON counts written to the workspace
+  error        String?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  committedAt  DateTime?
+
+  @@index([tenantId, createdAt])
+}
+
+model StoredFile {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  staffId   String? // null = every manager
+  kind      String
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+model WhatsappKey {
+  tenantId String
+  key      String
+  value    String // encrypted
+
+  @@id([tenantId, key])
+}
+
+model ExchangeRate {
+  code      String   @id
+  perUsd    Float
+  updatedAt DateTime @default(now())
 }

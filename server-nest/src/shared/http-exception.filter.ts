@@ -1,88 +1,52 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-  Logger,
-} from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
-
-interface ErrorBody {
-  statusCode: number;
-  error: string;
-  message: string;
-  details?: string[];
-  requestId: string;
-  timestamp: string;
-}
+import { AppError } from './app-error';
+import { asLang, tr } from './lang';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  private readonly logger = new Logger(AllExceptionsFilter.name);
+  private readonly logger = new Logger('Http');
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+    const lang = asLang(request.headers['x-lang'] ?? request.headers['accept-language']);
 
-    const incomingId = request.headers['x-request-id'];
-    const requestId =
-      typeof incomingId === 'string' && incomingId.trim()
-        ? incomingId.trim()
-        : randomUUID();
-    response.setHeader('x-request-id', requestId);
+    const incoming = request.headers['x-request-id'];
+    const requestId = typeof incoming === 'string' && /^[\w-]{1,64}$/.test(incoming) ? incoming : randomUUID();
 
-    const isHttp = exception instanceof HttpException;
-    const statusCode = isHttp
-      ? exception.getStatus()
-      : HttpStatus.INTERNAL_SERVER_ERROR;
+    let statusCode: number = HttpStatus.INTERNAL_SERVER_ERROR;
+    let message = tr(lang, 'Внутренняя ошибка. Попробуйте ещё раз.', 'Internal error. Please try again.');
+    let details: unknown;
 
-    let error = HttpStatus[statusCode] || 'Error';
-    let message = 'Internal server error';
-    let details: string[] | undefined;
-
-    if (isHttp) {
+    if (exception instanceof AppError) {
+      statusCode = exception.getStatus();
+      message = tr(lang, exception.ru, exception.en);
+    } else if (exception instanceof HttpException) {
+      statusCode = exception.getStatus();
       const payload = exception.getResponse();
-      if (typeof payload === 'string') {
-        message = payload;
-      } else if (payload && typeof payload === 'object') {
-        const obj = payload as Record<string, unknown>;
-        if (typeof obj.error === 'string' && obj.error.trim()) {
-          error = obj.error;
-        }
-        if (Array.isArray(obj.message)) {
-          details = obj.message.map((m) => String(m));
-          message = details.join('; ');
-        } else if (typeof obj.message === 'string' && obj.message.trim()) {
-          message = obj.message;
-        } else if (typeof obj.error === 'string' && obj.error.trim()) {
-          message = obj.error;
-        } else {
-          message = exception.message || error;
-        }
+      if (typeof payload === 'string') message = payload;
+      else if (payload && typeof payload === 'object') {
+        const body = payload as { message?: unknown; details?: unknown };
+        if (Array.isArray(body.message)) message = body.message.join('; ');
+        else if (typeof body.message === 'string') message = body.message;
+        details = body.details;
       }
-    } else {
-      const errName = exception instanceof Error ? exception.name : 'UnknownError';
-      const errMsg = exception instanceof Error ? exception.message : String(exception);
-      this.logger.error(
-        `[${requestId}] ${request.method} ${request.url} -> ${errName}: ${errMsg}`,
-      );
-      if (process.env.NODE_ENV !== 'production' && exception instanceof Error) {
-        message = exception.message;
+      if (statusCode === 429) {
+        message = tr(lang, 'Слишком много попыток. Подождите минуту.', 'Too many attempts. Wait a minute.');
+      } else if (statusCode === 413) {
+        message = tr(lang, 'Файл слишком большой.', 'The file is too large.');
       }
     }
+    if (statusCode >= 500 && !(exception instanceof AppError)) {
+      const text = exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
+      this.logger.error(`[${requestId}] ${request.method} ${request.path} -> ${text}`);
+    }
 
-    const body: ErrorBody = {
-      statusCode,
-      error,
-      message,
-      ...(details ? { details } : {}),
-      requestId,
-      timestamp: new Date().toISOString(),
-    };
-
-    response.status(statusCode).json(body);
+    if (response.headersSent) return;
+    response.setHeader('x-request-id', requestId);
+    response.status(statusCode).json({ statusCode, message, ...(details ? { details } : {}), requestId });
   }
 }

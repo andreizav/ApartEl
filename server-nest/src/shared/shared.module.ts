@@ -1,10 +1,14 @@
-import { Module, Global } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { CryptoService } from './crypto.service';
+import { EventsService } from './events.service';
+import { FilesController } from './files.controller';
+import { FilesService } from './files.service';
+import { NotifyService } from './notify.service';
 import { PrismaService } from './prisma.service';
-import { TelegramService } from './telegram.service';
+import { RatesService } from './rates.service';
+
+const providers = [PrismaService, CryptoService, EventsService, FilesService, RatesService, NotifyService];
 
 @Global()
-@Module({
-    providers: [PrismaService, TelegramService],
-    exports: [PrismaService, TelegramService],
-})
-export class SharedModule { }
+@Module({ controllers: [FilesController], providers, exports: providers })
+export class SharedModule {}

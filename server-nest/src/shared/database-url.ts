@@ -15,14 +15,10 @@ export interface DatabaseSettings {
 
 const SCHEMA_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 
-export function databaseSettings(
-  env: NodeJS.ProcessEnv = process.env,
-): DatabaseSettings {
+export function databaseSettings(env: NodeJS.ProcessEnv = process.env): DatabaseSettings {
   const raw = env.DATABASE_URL?.trim();
   if (!raw) {
-    throw new Error(
-      'DATABASE_URL is not set: point it at PostgreSQL (see server-nest/.env.example)',
-    );
+    throw new Error('DATABASE_URL is not set: point it at PostgreSQL (see server-nest/.env.example)');
   }
   let url: URL;
   try {
@@ -34,10 +30,7 @@ export function databaseSettings(
     throw new Error('DATABASE_URL must be a postgresql:// URL');
   }
 
-  const schema =
-    url.searchParams.get('schema')?.trim() ||
-    env.SERVEL_DB_SCHEMA?.trim() ||
-    undefined;
+  const schema = url.searchParams.get('schema')?.trim() || env.SERVEL_DB_SCHEMA?.trim() || undefined;
   if (schema !== undefined && !SCHEMA_NAME.test(schema)) {
     throw new Error('The database schema name is not valid');
   }

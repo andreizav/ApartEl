@@ -1,0 +1,207 @@
+import sharp from 'sharp';
+import * as XLSX from 'xlsx';
+import { AppError, badRequest } from '../../shared/app-error';
+import type { Picture } from '../ai/llm.service';
+import { CalendarEvent, parseCalendar } from '../channels/ical';
+
+export interface Table {
+  name: string;
+  rows: string[][];
+}
+export interface Contents {
+  tables: Table[];
+  text: string;
+  pictures: Picture[];
+  calendar: CalendarEvent[] | null;
+}
+
+const MAX_ROWS = 20_000;
+const MAX_PAGES = 12;
+const empty = (): Contents => ({ tables: [], text: '', pictures: [], calendar: null });
+const ext = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '';
+
+export const ACCEPTED = [
+  'xlsx',
+  'xls',
+  'xlsm',
+  'ods',
+  'csv',
+  'tsv',
+  'docx',
+  'doc',
+  'pdf',
+  'txt',
+  'md',
+  'rtf',
+  'html',
+  'htm',
+  'ics',
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+];
+
+const cell = (v: unknown): string => {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) {
+    // A date from Excel may be off by a fraction of a second; one minute keeps it on its own day.
+    return new Date(v.getTime() + 60_000).toISOString().slice(0, 10);
+  }
+  if (typeof v === 'number') return String(Math.round(v * 1e6) / 1e6);
+  return (typeof v === 'string' ? v : v === true ? '+' : v === false ? '-' : '').replace(/\s+/g, ' ').trim();
+};
+
+export function cleanRows(rows: string[][]): string[][] {
+  const kept = rows.filter((r) => r.some((c) => c));
+  const width = Math.max(0, ...kept.map((r) => r.reduce((w, c, i) => (c ? i + 1 : w), 0)));
+  return kept.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? ''));
+}
+
+function readBook(data: Buffer, name: string): Contents {
+  const plain = /^(csv|tsv|txt)$/.test(ext(name));
+  let book: XLSX.WorkBook;
+  if (plain) {
+    let text = data.toString('utf8').replace(/^\uFEFF/, '');
+    // Old Russian Excel saves CSV in Windows-1251.
+    if (text.includes('\uFFFD')) text = new TextDecoder('windows-1251').decode(data);
+    // `raw` keeps "03.01.2027" as written instead of guessing the American order.
+    book = XLSX.read(text, { type: 'string', raw: true });
+  } else {
+    book = XLSX.read(data, { type: 'buffer', cellDates: true, UTC: true, dense: true });
+  }
+  const tables = book.SheetNames.filter((_, i) => !book.Workbook?.Sheets?.[i]?.Hidden).map((sheet) => ({
+    name: sheet,
+    rows: cleanRows(
+      XLSX.utils
+        .sheet_to_json(book.Sheets[sheet], { header: 1, raw: true, defval: null, blankrows: false, UTC: true })
+        .slice(0, MAX_ROWS)
+        .map((r) => Array.from(r as unknown[], cell)),
+    ),
+  }));
+  return { ...empty(), tables: tables.filter((t) => t.rows.length) };
+}
+
+const strip = (html: string) =>
+  html
+    .replace(/<(br|\/p|\/li|\/h\d|\/div|\/tr)[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+
+/** Tables become rows; the remaining text is kept separately. */
+export function readHtml(html: string): Contents {
+  const tables: Table[] = [];
+  const rest = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<table[\s\S]*?<\/table>/gi, (block) => {
+    const rows = [...block.matchAll(/<tr[\s\S]*?<\/tr>/gi)].map((tr) =>
+      [...tr[0].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((td) => cell(strip(td[1]))),
+    );
+    const clean = cleanRows(rows);
+    if (clean.length) tables.push({ name: `${tables.length + 1}`, rows: clean });
+    return '\n';
+  });
+  return {
+    ...empty(),
+    tables,
+    text: strip(rest)
+      .replace(/\n\s*\n+/g, '\n')
+      .trim(),
+  };
+}
+
+async function readPdf(data: Buffer): Promise<Contents> {
+  const { extractText, getDocumentProxy, renderPageAsImage } = await import('unpdf');
+  const pdf = await getDocumentProxy(new Uint8Array(data));
+  const { text } = await extractText(pdf, { mergePages: false });
+  const joined = text.join('\n').trim();
+  if (joined.length > 40 * Math.min(text.length, 3)) return { ...empty(), text: joined };
+  // A scan has no text: its pages are read as pictures.
+  const pictures: Picture[] = [];
+  for (let page = 1; page <= Math.min(pdf.numPages, MAX_PAGES); page++) {
+    const image = await renderPageAsImage(new Uint8Array(data), page, { canvasImport: () => import('@napi-rs/canvas'), width: 1400 });
+    pictures.push({
+      mime: 'image/jpeg',
+      data: await sharp(Buffer.from(image)).flatten({ background: '#fff' }).jpeg({ quality: 85 }).toBuffer(),
+    });
+  }
+  return { ...empty(), pictures };
+}
+
+export async function readContents(name: string, data: Buffer): Promise<Contents> {
+  const type = ext(name);
+  if (!ACCEPTED.includes(type)) {
+    throw badRequest(
+      `Файлы .${type || '?'} не поддерживаются. Подойдут Excel, Word, PDF, CSV и фото.`,
+      `.${type || '?'} files are not supported. Use Excel, Word, PDF, CSV or photos.`,
+    );
+  }
+  try {
+    if (/^(jpe?g|png|webp)$/.test(type)) {
+      const picture = await sharp(data, { limitInputPixels: 80_000_000 })
+        .rotate()
+        .resize(1800, 1800, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 88 })
+        .toBuffer();
+      return { ...empty(), pictures: [{ mime: 'image/jpeg', data: picture }] };
+    }
+    if (type === 'pdf') return await readPdf(data);
+    if (type === 'docx') {
+      const mammoth = await import('mammoth');
+      const { value } = await mammoth.convertToHtml(
+        { buffer: data },
+        { convertImage: mammoth.images.imgElement(() => Promise.resolve({ src: '' })) },
+      );
+      return readHtml(value);
+    }
+    if (type === 'doc') {
+      const WordExtractor = (await import('word-extractor')).default;
+      const doc = await new WordExtractor().extract(data);
+      const text = doc.getBody();
+      // Word 97 separates table cells with tabs.
+      const rows = text
+        .split('\n')
+        .filter((l) => l.includes('\t'))
+        .map((l) => l.split('\t').map(cell));
+      return { ...empty(), tables: rows.length > 2 ? [{ name: '1', rows: cleanRows(rows) }] : [], text };
+    }
+    if (type === 'ics') {
+      const calendar = parseCalendar(data.toString('utf8'));
+      if (!calendar) throw badRequest('Это не календарь', 'This is not a calendar');
+      return { ...empty(), calendar };
+    }
+    if (/^html?$/.test(type)) return readHtml(data.toString('utf8'));
+    if (type === 'rtf') return { ...empty(), text: rtfText(data) };
+    if (/^(txt|md)$/.test(type)) {
+      const text = data.toString('utf8');
+      return { ...empty(), text: text.includes('\uFFFD') ? new TextDecoder('windows-1251').decode(data) : text };
+    }
+    return readBook(data, name);
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    const locked = /password|encrypt/i.test(error instanceof Error ? error.message : '');
+    throw locked
+      ? badRequest(
+          'Файл защищён паролем. Снимите пароль и загрузите снова.',
+          'The file is password-protected. Remove the password and upload it again.',
+        )
+      : badRequest('Файл не открывается: возможно, он повреждён', 'The file cannot be opened: it may be damaged');
+  }
+}
+
+function rtfText(data: Buffer): string {
+  const decode = new TextDecoder('windows-1251');
+  return data
+    .toString('latin1')
+    .replace(/\{\\(\*|fonttbl|colortbl|stylesheet|info)[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '')
+    .replace(/\\u(-?\d+)\??/g, (_, n: string) => String.fromCharCode((Number(n) + 65536) % 65536))
+    .replace(/(\\'[0-9a-f]{2})+/gi, (m) => decode.decode(Buffer.from(m.replace(/\\'/g, ''), 'hex')))
+    .replace(/\\(par|line|row)\b ?/g, '\n')
+    .replace(/\\(tab|cell)\b ?/g, '\t')
+    .replace(/\\[a-z]+-?\d* ?/gi, '')
+    .replace(/[{}]/g, '')
+    .trim();
+}
