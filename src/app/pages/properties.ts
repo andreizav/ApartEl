@@ -35,7 +35,7 @@ import { AddProperties } from './add-properties';
                   <span class="truncate font-semibold">{{ u.name }}</span>
                   <span class="truncate text-[13px] text-soft">{{ u.officialAddress || t('Адрес не указан', 'No address') }}</span>
                   <span class="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
-                    @if (u.status !== 'Active') { <span class="chip chip-warn">{{ u.status === 'Archived' ? t('В архиве', 'Archived') : t('Ремонт', 'Repairs') }}</span> }
+                    @if (u.status !== 'Active') { <span class="chip chip-warn">{{ u.status === 'Archived' ? t('В архиве', 'Archived') : u.status === 'Office' ? t('Не сдаётся', 'Not for rent') : t('Ремонт', 'Repairs') }}</span> }
                     @else if (state(u.id); as s) { <span class="chip" [class]="s.free ? 'chip-good' : 'chip-accent'">{{ s.text }}</span> }
                     @for (c of feeds(u.id); track c) { <span class="chip">{{ f.source(c) }}</span> }
                     <span class="ml-auto text-sm font-medium tabular-nums">{{ u.basePrice ? f.money(u.basePrice) : '' }}</span>

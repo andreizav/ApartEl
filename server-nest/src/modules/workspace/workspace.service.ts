@@ -363,6 +363,8 @@ export class WorkspaceService {
       p.assistantMessage.deleteMany({ where: { tenantId } }),
       p.aiUsage.deleteMany({ where: { tenantId } }),
       p.transactionCategory.deleteMany({ where: { tenantId } }),
+      p.budget.deleteMany({ where: { tenantId } }),
+      p.dayRate.deleteMany({ where: { tenantId } }),
       p.staff.deleteMany({ where: { tenantId, ...(account ? {} : { id: { not: actor.id } }) } }),
       ...(account
         ? [

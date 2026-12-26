@@ -39,6 +39,7 @@ export const routes: Routes = [
           { path: 'guests', loadComponent: () => import('./pages/guests').then((m) => m.Guests) },
           { path: 'team', loadComponent: () => import('./pages/team').then((m) => m.Team) },
           { path: 'finance', loadComponent: () => import('./pages/finance').then((m) => m.Finance) },
+          { path: 'finance/reports', loadComponent: () => import('./pages/reports').then((m) => m.Reports) },
           { path: 'imports', loadComponent: () => import('./pages/imports').then((m) => m.Imports) },
           { path: 'imports/:id', loadComponent: () => import('./pages/import-review').then((m) => m.ImportReview) },
           { path: 'assistant', loadComponent: () => import('./pages/assistant').then((m) => m.Assistant) },

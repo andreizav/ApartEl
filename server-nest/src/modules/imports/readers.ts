@@ -4,6 +4,7 @@ import { AppError, badRequest } from '../../shared/app-error';
 import type { Picture } from '../ai/llm.service';
 import { CalendarEvent, parseCalendar } from '../channels/ical';
 import { Grid, readBoards } from './board';
+import { isJournal } from './books';
 
 export interface Table {
   name: string;
@@ -14,6 +15,8 @@ export interface Contents {
   text: string;
   pictures: Picture[];
   calendar: CalendarEvent[] | null;
+  /** When the workbook was made: the only hint at the year of a report without one. */
+  made?: Date | null;
 }
 
 const MAX_ROWS = 20_000;
@@ -46,6 +49,8 @@ export const ACCEPTED = [
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) {
+    // Text in a cell formatted as a date is not a day.
+    if (Number.isNaN(v.getTime())) return '';
     // A date from Excel may be off by a fraction of a second; one minute keeps it on its own day.
     return new Date(v.getTime() + 60_000).toISOString().slice(0, 10);
   }
@@ -72,23 +77,23 @@ function readBook(data: Buffer, name: string): Contents {
     book = XLSX.read(data, { type: 'buffer', cellDates: true, UTC: true, dense: true, cellStyles: true });
   }
   const visible = book.SheetNames.filter((_, i) => !book.Workbook?.Sheets?.[i]?.Hidden);
+  const all = visible.map((sheet) => ({
+    name: sheet,
+    rows: cleanRows(
+      XLSX.utils
+        .sheet_to_json(book.Sheets[sheet], { header: 1, raw: true, defval: null, blankrows: false, UTC: true })
+        .slice(0, MAX_ROWS)
+        .map((r) => Array.from(r as unknown[], cell)),
+    ),
+  }));
+  // The days of a cash journal follow each other as well, but it is not an occupancy chart.
   const boards = readBoards(
-    visible.map((n) => gridOf(n, book.Sheets[n])),
+    all.filter((t) => !isJournal(t)).map((t) => gridOf(t.name, book.Sheets[t.name])),
     name,
   );
-  const tables = visible
-    .filter((n) => !boards?.sheets.has(n))
-    .map((sheet) => ({
-      name: sheet,
-      rows: cleanRows(
-        XLSX.utils
-          .sheet_to_json(book.Sheets[sheet], { header: 1, raw: true, defval: null, blankrows: false, UTC: true })
-          .slice(0, MAX_ROWS)
-          .map((r) => Array.from(r as unknown[], cell)),
-      ),
-    }));
+  const tables: Table[] = all.filter((t) => !boards?.sheets.has(t.name));
   if (boards) tables.unshift({ name: [...boards.sheets].join(', '), rows: boards.rows });
-  return { ...empty(), tables: tables.filter((t) => t.rows.length) };
+  return { ...empty(), tables: tables.filter((t) => t.rows.length), made: book.Props?.CreatedDate ?? null };
 }
 
 /** Cells with their merged blocks and colours, which show how long a stay is in a hand-made chart. */
@@ -154,9 +159,65 @@ export function readHtml(html: string): Contents {
   };
 }
 
+interface Word {
+  text: string;
+  left: number;
+  right: number;
+  y: number;
+}
+type PdfFile = Awaited<ReturnType<(typeof import('unpdf'))['getDocumentProxy']>>;
+
+/**
+ * A wide Excel table printed to PDF continues to the right on the next pages. Titles with days
+ * give the columns, equal heights give the lines, and the pages are joined back into one table.
+ */
+async function printedPivot(pdf: PdfFile): Promise<Table | null> {
+  const isDay = (w: Word) => /^\d{1,4}[./-]\d{1,2}[./-]\d{2,4}$/.test(w.text);
+  const lines: { y: number; cells: string[] }[] = [];
+  let width = 0;
+  let titleY = 0;
+  for (let n = 1; n <= Math.min(pdf.numPages, 40); n++) {
+    const { items } = await (await pdf.getPage(n)).getTextContent();
+    const words: Word[] = items.flatMap((i) => {
+      if (!('str' in i) || !i.str.trim()) return [];
+      const [left, y] = [Number(i.transform[4]), Number(i.transform[5])];
+      return [{ text: i.str.trim(), left, right: left + i.width, y }];
+    });
+    const first = words.find((w) => isDay(w) && words.filter((x) => isDay(x) && Math.abs(x.y - w.y) < 3).length >= (n === 1 ? 3 : 1));
+    if (!first || (n > 1 && Math.abs(first.y - titleY) > 4)) return null;
+    titleY ||= first.y;
+    const heads = words.filter((w) => Math.abs(w.y - first.y) < 3).sort((a, b) => a.left - b.left);
+    // The labels of the lines stand only on the first page.
+    if (n === 1 && isDay(heads[0])) return null;
+    for (const w of words) {
+      if (w.y > first.y + 3) continue;
+      let col = 0;
+      if (n > 1 || w.left >= heads[1].left - 20) {
+        // Numbers and dates are aligned to the right edge of their column.
+        const near = heads.map((h) => Math.abs(h.right - w.right));
+        col = near.indexOf(Math.min(...near));
+        if (near[col] > 25) return null;
+      }
+      let line = lines.find((l) => Math.abs(l.y - w.y) < 4);
+      if (!line) {
+        if (n > 1) return null;
+        lines.push((line = { y: w.y, cells: [] }));
+      }
+      const c = width + col;
+      line.cells[c] = line.cells[c] ? `${line.cells[c]} ${w.text}` : w.text;
+    }
+    width += heads.length;
+  }
+  if (lines.length < 3) return null;
+  lines.sort((a, b) => b.y - a.y);
+  return { name: '1', rows: cleanRows(lines.map((l) => Array.from({ length: width }, (_, c) => l.cells[c] ?? ''))) };
+}
+
 async function readPdf(data: Buffer): Promise<Contents> {
   const { extractText, getDocumentProxy, renderPageAsImage } = await import('unpdf');
   const pdf = await getDocumentProxy(new Uint8Array(data));
+  const table = await printedPivot(pdf);
+  if (table) return { ...empty(), tables: [table] };
   const { text } = await extractText(pdf, { mergePages: false });
   const joined = text.join('\n').trim();
   if (joined.length > 40 * Math.min(text.length, 3)) return { ...empty(), text: joined };

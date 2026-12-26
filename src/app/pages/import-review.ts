@@ -16,9 +16,12 @@ const c = (key: string, ru: string, en: string, kind: Kind = 'text', main = fals
 const COLUMNS: Record<Entity, Col[]> = {
   bookings: [c('unit', 'Объект', 'Property', 'unit', true), c('guestName', 'Гость', 'Guest', 'text', true), c('startDate', 'Заезд', 'Check-in', 'day', true), c('endDate', 'Выезд', 'Check-out', 'day', true), c('price', 'Сумма', 'Price', 'money', true), c('source', 'Откуда', 'Source', 'source', true), c('guestPhone', 'Телефон', 'Phone'), c('currency', 'Валюта', 'Currency'), c('paid', 'Оплачено', 'Paid', 'number'), c('commission', 'Комиссия', 'Commission', 'number'), c('guests', 'Гостей', 'Guests', 'number'), c('externalRef', 'Код брони', 'Code'), c('status', 'Состояние', 'Status', 'state'), c('description', 'Заметка', 'Note', 'long')],
   units: [c('name', 'Название', 'Name', 'text', true), c('groupName', 'Здание', 'Building', 'text', true), c('officialAddress', 'Адрес', 'Address', 'text', true), c('basePrice', 'Цена за ночь', 'Per night', 'number', true), c('cleaningFee', 'Уборка', 'Cleaning', 'number'), c('maxGuests', 'Гостей', 'Guests', 'number'), c('bedrooms', 'Спален', 'Bedrooms', 'number'), c('wifiSsid', 'Wi-Fi', 'Wi-Fi'), c('wifiPassword', 'Пароль Wi-Fi', 'Wi-Fi password'), c('accessCodes', 'Коды, ключи', 'Codes, keys'), c('airbnbUrl', 'Airbnb', 'Airbnb'), c('bookingUrl', 'Booking.com', 'Booking.com'), c('notes', 'Заметки', 'Notes', 'long')],
-  transactions: [c('date', 'Дата', 'Date', 'day', true), c('type', 'Вид', 'Type', 'type', true), c('amount', 'Сумма', 'Amount', 'money', true), c('category', 'Категория', 'Category', 'text', true), c('description', 'За что', 'What for', 'long', true), c('unit', 'Объект', 'Property', 'unit', true), c('currency', 'Валюта', 'Currency'), c('subCategory', 'Подкатегория', 'Subcategory')],
+  transactions: [c('date', 'Дата', 'Date', 'day', true), c('type', 'Вид', 'Type', 'type', true), c('amount', 'Сумма', 'Amount', 'money', true), c('category', 'Категория', 'Category', 'text', true), c('description', 'За что', 'What for', 'long', true), c('unit', 'Объект', 'Property', 'unit', true), c('currency', 'Валюта', 'Currency'), c('subCategory', 'Подкатегория', 'Subcategory'), c('group', 'Группа', 'Group', 'text', true), c('worker', 'Исполнитель', 'Worker', 'text', true), c('accountable', 'Ответственный', 'Accountable'), c('account', 'Касса', 'Cash box'), c('rate', 'Курс к доллару', 'Rate per dollar', 'number'), c('oneOff', 'Разовый расход (1 — да)', 'One off (1 is yes)', 'number')],
   clients: [c('name', 'Имя', 'Name', 'text', true), c('phoneNumber', 'Телефон', 'Phone', 'text', true), c('email', 'Почта', 'Email', 'text', true), c('country', 'Страна', 'Country', 'text', true), c('notes', 'Заметки', 'Notes', 'long')],
   inventory: [c('name', 'Название', 'Name', 'text', true), c('category', 'Раздел', 'Category', 'text', true), c('quantity', 'Есть', 'In stock', 'number', true), c('minQuantity', 'Минимум', 'Minimum', 'number', true), c('measure', 'Единица', 'Unit', 'text', true), c('price', 'Цена', 'Price', 'number', true), c('unit', 'Объект', 'Property', 'unit', true)],
+  categories: [c('name', 'Статья', 'Item', 'text', true), c('section', 'Раздел отчёта', 'Report section', 'text', true), c('type', 'Тип', 'Type', 'type', true), c('subs', 'Подстатьи', 'Sub-items', 'long', true)],
+  plans: [c('category', 'Статья', 'Item', 'text', true), c('month', 'Месяц', 'Month', 'day', true), c('plan', 'План', 'Plan', 'money', true), c('fact', 'Факт', 'Fact', 'money', true), c('type', 'Тип', 'Type', 'type', true), c('currency', 'Валюта', 'Currency')],
+  rates: [c('date', 'День', 'Day', 'day', true), c('code', 'Валюта', 'Currency', 'text', true), c('perUsd', 'За 1 доллар', 'Per US dollar', 'number', true)],
   staff: [c('name', 'Имя', 'Name', 'text', true), c('role', 'Кем работает', 'Job', 'text', true), c('phone', 'Телефон', 'Phone', 'text', true), c('email', 'Почта', 'Email', 'text', true), c('payRate', 'Оплата', 'Pay', 'number', true)],
 };
 
@@ -46,6 +49,12 @@ const COLUMNS: Record<Entity, Col[]> = {
         @case ('review') {
           @if (!total()) { <ui-empty icon="search" [title]="t('В файле не нашлось данных', 'No data was found in the file')" [text]="t('Проверьте, тот ли это файл, или прочитайте его заново.', 'Check that this is the right file, or read it again.')" /> }
           @else {
+            @if (j.notes.length) { <ul class="card mb-5 flex flex-col gap-2 p-4 text-sm">@for (n of j.notes; track $index) { <li class="flex items-start gap-2"><ui-icon [name]="n.tone === 'good' ? 'circle-check' : n.tone === 'warn' ? 'triangle-alert' : 'info'" [size]="18" class="mt-0.5" [class]="n.tone === 'good' ? 'text-good' : n.tone === 'warn' ? 'text-warn' : 'text-faint'" />{{ t(n.ru, n.en) }}</li> }</ul> }
+            @if (guessed(); as g) { <div class="card mb-5 flex flex-wrap items-center gap-3 p-4 text-sm"><span class="min-w-0 flex-1 basis-60">{{ t('Валюта в файле не указана', 'The file does not name the currency') }} ({{ g.count }}). {{ t('Сейчас взята', 'Now used') }} {{ g.currency }}.</span>
+                <select class="input w-auto" [ngModel]="g.currency" (ngModelChange)="recurrency($event)" [disabled]="work.on()" [attr.aria-label]="t('Валюта сумм', 'Currency of the amounts')">@for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }</select></div> }
+            @if (unknown().length) { <details class="card mb-5 p-4 text-sm"><summary class="cursor-pointer font-medium">{{ t('Новые названия объектов', 'New property names') }}: {{ unknown().length }}. {{ t('Если это уже известный объект под другим именем, укажите какой', 'If one is a known property under another name, choose it') }}</summary>
+                <ul class="mt-3 grid gap-2 sm:grid-cols-2">@for (u of unknown(); track u) { <li class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate">{{ u }}</span>
+                    <select class="input w-44" [ngModel]="''" (ngModelChange)="rename(u, $event)" [disabled]="work.on()" [attr.aria-label]="u"><option value="">{{ t('Создать новый', 'Create new') }}</option>@for (x of targets(); track x) { @if (x !== u) { <option [value]="x">{{ x }}</option> } }</select></li> }</ul></details> }
             <div class="no-scrollbar -mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"><div class="segment" role="tablist">
               @for (e of present(); track e) { <button type="button" role="tab" class="whitespace-nowrap" [attr.aria-selected]="entity() === e" (click)="pick(e)">{{ f.entity(e) }} <span class="ml-1 text-faint">{{ j.counts[e]!.ready }}/{{ j.counts[e]!.total }}</span></button> }</div></div>
             <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -129,7 +138,7 @@ export class ImportReview {
   readonly work = busy();
   readonly all = COLUMNS;
   readonly entities = ENTITIES;
-  readonly links: Record<Entity, string> = { bookings: '/calendar', units: '/properties', transactions: '/finance', clients: '/guests', inventory: '/inventory', staff: '/team' };
+  readonly links: Record<Entity, string> = { bookings: '/calendar', units: '/properties', transactions: '/finance', clients: '/guests', inventory: '/inventory', staff: '/team', categories: '/finance/reports', plans: '/finance/reports', rates: '/finance/reports' };
   readonly sources = ['direct', 'airbnb', 'booking', 'vrbo', 'expedia', 'other'];
   readonly job = live(() => this.api.get<ImportJob>(`/imports/${this.id()}`), ['imports']);
   readonly chosen = signal<Entity | null>(null);
@@ -157,6 +166,14 @@ export class ImportReview {
   });
   readonly allOn = computed(() => this.bulk().length > 0 && this.bulk().every((r) => r.include));
   readonly someOn = computed(() => this.mine().some((r) => r.include));
+  /** Properties the file would add; each may turn out to be a known one. */
+  readonly unknown = computed(() => (this.job.data()?.rows ?? []).filter((r) => r.entity === 'units' && r.state === 'new' && r.include).map((r) => String(r.data['name'])));
+  readonly targets = computed(() => [...new Set([...this.store.units().map((u) => u.name), ...this.unknown()])].sort((a, b) => a.localeCompare(b)));
+  readonly currencies = ['UAH', 'USD', 'EUR', 'PLN', 'ILS', 'GBP', 'TRY', 'GEL', 'RUB', 'KZT'];
+  readonly guessed = computed(() => {
+    const rows = (this.job.data()?.rows ?? []).filter((r) => r.include && String(r.data['note'] ?? '').includes('guessed'));
+    return rows.length ? { count: rows.length, currency: String(rows[0].data['currency']) } : null;
+  });
   readonly completed = computed(() => (this.job.data()?.summary as { updated?: unknown[] } | null)?.updated?.length ?? 0);
 
   pick(e: Entity) { this.chosen.set(e); this.limit.set(200); this.onlyAttention.set(false); }
@@ -189,6 +206,15 @@ export class ImportReview {
     const ok = await this.work.run(() => this.api.patch(`/imports/${this.id()}`, { rows }));
     this.job.reload();
     return ok;
+  }
+  async rename(from: string, to: string) {
+    if (!to) return;
+    await this.work.run(() => this.api.post(`/imports/${this.id()}/rename`, { kind: 'units', from, to }));
+    this.job.reload();
+  }
+  async recurrency(currency: string) {
+    await this.work.run(() => this.api.post(`/imports/${this.id()}/currency`, { currency }));
+    this.job.reload();
   }
   toggle(r: ImportRow) { void this.edit([{ id: r.id, include: !r.include }]); }
   toggleAll() {

@@ -22,6 +22,11 @@ export const TxInput = z.object({
   subCategory: zText(120).default(''),
   description: zText(1000).default(''),
   unitId: zRef.default(null),
+  staffId: zRef.default(null),
+  workerId: zRef.default(null),
+  account: zText(80).nullable().default(null),
+  oneOff: z.boolean().default(false),
+  internal: z.boolean().default(false),
   fileId: zRef.default(null),
 });
 export type TxInput = z.infer<typeof TxInput>;
@@ -35,6 +40,11 @@ export const TxPatch = z
     subCategory: zText(120),
     description: zText(1000),
     unitId: zRef,
+    staffId: zRef,
+    workerId: zRef,
+    account: zText(80).nullable(),
+    oneOff: z.boolean(),
+    internal: z.boolean(),
   })
   .partial();
 export type TxPatch = z.infer<typeof TxPatch>;
@@ -79,13 +89,14 @@ export class FinanceService {
   async summary(tenantId: string, p: Period & { currency?: string }) {
     const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
     const currency = p.currency ?? tenant.defaultCurrency;
-    const [rows, { rates, updatedAt }, units, stays] = await Promise.all([
+    const [rows, { convert, updatedAt }, units, groups, stays] = await Promise.all([
       this.rows(tenantId, p),
-      this.rates.get(),
+      this.rates.history(tenantId),
       this.prisma.unit.findMany({
-        where: { group: { tenantId }, status: { not: 'Archived' }, ...(p.unitId ? { id: p.unitId } : {}) },
-        select: { id: true, name: true },
+        where: { group: { tenantId }, ...(p.unitId ? { id: p.unitId } : {}) },
+        select: { id: true, name: true, status: true },
       }),
+      this.prisma.portfolioGroup.findMany({ where: { tenantId }, select: { id: true, name: true } }),
       this.prisma.booking.findMany({
         where: {
           tenantId,
@@ -101,26 +112,32 @@ export class FinanceService {
 
     let income = 0;
     let expense = 0;
+    const internal = { income: 0, expense: 0 };
     const missing = new Set<string>();
     const categories = new Map<string, { type: string; name: string; amount: number }>();
     const byUnit = new Map<string, { income: number; expense: number; nights: number }>();
     const byMonth = new Map<string, { income: number; expense: number }>();
     for (const t of rows) {
-      const value = RatesService.convert(t.amount, t.currency, currency, rates);
+      const value = convert({ ...t, day: toDay(t.date) }, currency);
       if (value === null) {
         missing.add(t.currency);
         continue;
       }
       const kind = t.type === 'income' ? 'income' : 'expense';
+      // Money moved between own pockets is neither earned nor spent.
+      if (t.internal) {
+        internal[kind] += value;
+        continue;
+      }
       if (kind === 'income') income += value;
       else expense += value;
       const name = t.category || '—';
       const c = categories.get(`${kind}:${name}`) ?? { type: kind, name, amount: 0 };
       c.amount += value;
       categories.set(`${kind}:${name}`, c);
-      const u = byUnit.get(t.unitId ?? '') ?? { income: 0, expense: 0, nights: 0 };
+      const u = byUnit.get(t.unitId ?? t.groupId ?? '') ?? { income: 0, expense: 0, nights: 0 };
       u[kind] += value;
-      byUnit.set(t.unitId ?? '', u);
+      byUnit.set(t.unitId ?? t.groupId ?? '', u);
       const month = toDay(t.date).slice(0, 7);
       const m = byMonth.get(month) ?? { income: 0, expense: 0 };
       m[kind] += value;
@@ -140,16 +157,19 @@ export class FinanceService {
       const u = byUnit.get(s.unitId) ?? { income: 0, expense: 0, nights: 0 };
       u.nights += inside;
       byUnit.set(s.unitId, u);
-      const price = RatesService.convert(s.price, s.currency ?? tenant.defaultCurrency, currency, rates);
+      const price = convert({ amount: s.price, currency: s.currency ?? tenant.defaultCurrency, day: start }, currency);
       if (price) roomRevenue += (price * inside) / Math.max(1, nights(start, finish));
     }
-    const available = units.length * nights(p.from, end);
-    const names = new Map(units.map((u) => [u.id, u.name]));
+    // An office and archived apartments are not for sale.
+    const available = units.filter((u) => !['Archived', 'Office'].includes(u.status)).length * nights(p.from, end);
+    const names = new Map([...groups, ...units].map((u) => [u.id, u.name]));
+    const buildings = new Set(groups.map((g) => g.id));
     return {
       currency,
       income: round2(income),
       expense: round2(expense),
       profit: round2(income - expense),
+      internal: { income: round2(internal.income), expense: round2(internal.expense) },
       nightsSold: sold,
       nightsAvailable: available,
       occupancy: available ? round2((sold / available) * 100) : 0,
@@ -158,7 +178,7 @@ export class FinanceService {
       categories: [...categories.values()].map((c) => ({ ...c, amount: round2(c.amount) })).sort((a, b) => b.amount - a.amount),
       units: [...byUnit]
         .map(([id, v]) => ({
-          unitId: id || null,
+          unitId: id && !buildings.has(id) ? id : null,
           name: names.get(id) ?? null,
           income: round2(v.income),
           expense: round2(v.expense),
@@ -173,6 +193,13 @@ export class FinanceService {
       ratesUpdatedAt: updatedAt,
       missingRates: [...missing],
     };
+  }
+
+  /** People and cash boxes a transaction may name must belong to the workspace. */
+  private async checkPeople(tenantId: string, ids: (string | null | undefined)[]) {
+    const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+    if (wanted.length && (await this.prisma.staff.count({ where: { tenantId, id: { in: wanted } } })) !== wanted.length)
+      throw badRequest('Сотрудник не найден', 'Team member not found');
   }
 
   /** Categories already used, most frequent first: suggestions while typing. */
@@ -198,6 +225,7 @@ export class FinanceService {
       this.checkUnit(tenantId, input.unitId),
       this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } }),
     ]);
+    await this.checkPeople(tenantId, [input.staffId, input.workerId]);
     if (input.fileId) await this.files.read(tenantId, input.fileId);
     const row = await this.prisma.transaction.create({
       data: {
@@ -227,14 +255,17 @@ export class FinanceService {
   }
 
   async update(tenantId: string, id: string, patch: TxPatch) {
-    await this.own(tenantId, id);
+    const before = await this.own(tenantId, id);
     const unit = await this.checkUnit(tenantId, patch.unitId);
+    await this.checkPeople(tenantId, [patch.staffId, patch.workerId]);
     const row = await this.prisma.transaction.update({
       where: { id },
       data: {
         ...patch,
         ...(patch.date ? { date: fromDay(patch.date) } : {}),
-        ...(patch.unitId !== undefined ? { property: unit?.name ?? '' } : {}),
+        ...(patch.unitId !== undefined ? { property: unit?.name ?? '', ...(patch.unitId ? { groupId: null } : {}) } : {}),
+        // The written rate belongs to the currency it was written for.
+        ...(patch.currency && patch.currency !== before.currency ? { rate: null } : {}),
       },
     });
     this.events.emit(tenantId, 'finance', id);
@@ -249,11 +280,13 @@ export class FinanceService {
   }
 
   async excel(tenantId: string, p: Period, lang: string): Promise<Buffer> {
-    const [rows, sum, units] = await Promise.all([
+    const [rows, sum, units, team] = await Promise.all([
       this.rows(tenantId, p),
       this.summary(tenantId, p),
       this.prisma.unit.findMany({ where: { group: { tenantId } }, select: { id: true, name: true } }),
+      this.prisma.staff.findMany({ where: { tenantId }, select: { id: true, name: true } }),
     ]);
+    const people = new Map(team.map((x) => [x.id, x.name]));
     const names = new Map(units.map((u) => [u.id, u.name]));
     const h = (ru: string, en: string) => tr(lang, ru, en);
     const book = XLSX.utils.book_new();
@@ -284,6 +317,11 @@ export class FinanceService {
           h('Подкатегория', 'Subcategory'),
           h('Описание', 'Description'),
           h('Объект', 'Property'),
+          h('Ответственный', 'Accountable'),
+          h('Исполнитель', 'Worker'),
+          h('Касса', 'Cash box'),
+          h('Курс', 'Exchange rate'),
+          h('Разовый расход', 'One off'),
         ],
         ...rows.map((t) => [
           toDay(t.date),
@@ -291,6 +329,9 @@ export class FinanceService {
           t.amount,
           t.currency,
           ...[t.category, t.subCategory, t.description, names.get(t.unitId ?? '') ?? t.property].map(safeCell),
+          ...[people.get(t.staffId ?? ''), people.get(t.workerId ?? ''), t.account].map(safeCell),
+          t.rate,
+          t.oneOff ? 1 : '',
         ]),
       ]),
       h('Операции', 'Transactions'),

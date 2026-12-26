@@ -1,4 +1,6 @@
-export const ENTITIES = ['units', 'bookings', 'transactions', 'inventory', 'clients', 'staff'] as const;
+/** What a model may be asked for; the rest is recognised by rules only. */
+export const MODEL_ENTITIES = ['units', 'bookings', 'transactions', 'inventory', 'clients', 'staff'] as const;
+export const ENTITIES = [...MODEL_ENTITIES, 'categories', 'plans', 'rates'] as const;
 export type Entity = (typeof ENTITIES)[number];
 
 /** Known column titles (Russian, Ukrainian, English), written without punctuation. */
@@ -197,14 +199,117 @@ const TITLES: Record<Entity, Record<string, string[]>> = {
     description: ['примечание', 'примечания', 'комментарий', 'заметки', 'notes', 'comment', 'remarks', 'примітки'],
   },
   transactions: {
-    date: ['дата', 'date', 'дата операции', 'день', 'число', 'дата платежа', 'payment date', 'transaction date'],
+    date: [
+      'дата',
+      'date',
+      'дата операции',
+      'день',
+      'число',
+      'дата платежа',
+      'payment date',
+      'transaction date',
+      'cost date',
+      'дата расхода',
+    ],
+    month: ['месяц', 'month', 'місяць'],
+    group: [
+      'appartment level 1',
+      'apartment level 1',
+      'объект 1',
+      'объект уровень 1',
+      'квартира 1',
+      'квартира уровень 1',
+      'property 1',
+      'property level 1',
+      'unit 1',
+      'unit level 1',
+      'группа объектов',
+      'здание',
+      'дом',
+      'жк',
+      'комплекс',
+      'building',
+      'complex',
+    ],
+    unit: [
+      'appartment level 2',
+      'apartment level 2',
+      'объект 2',
+      'объект уровень 2',
+      'квартира 2',
+      'квартира уровень 2',
+      'property 2',
+      'property level 2',
+      'unit 2',
+      'unit level 2',
+      'объект',
+      'обєкт',
+      'квартира',
+      'апартаменты',
+      'property',
+      'unit',
+      'apartment',
+      'listing',
+      'адрес',
+    ],
+    // Before `amount`: "Amount Input, UAH" is not a plain amount.
+    income: [
+      'доход',
+      'дохід',
+      'приход',
+      'прибуток',
+      'поступление',
+      'поступления',
+      'income',
+      'credit',
+      'выручка',
+      'надходження',
+      'amount input',
+      'input',
+    ],
+    expense: ['расход', 'витрата', 'витрати', 'расходы', 'трата', 'expense', 'debit', 'затраты', 'списание', 'amount output', 'output'],
     amount: ['сумма', 'сума', 'amount', 'total', 'стоимость', 'цена', 'итого', 'оплата', 'paid out'],
-    income: ['доход', 'дохід', 'приход', 'прибуток', 'поступление', 'income', 'credit', 'выручка', 'надходження'],
-    expense: ['расход', 'витрата', 'витрати', 'расходы', 'трата', 'expense', 'debit', 'затраты', 'списание'],
     type: ['тип', 'type', 'вид', 'вид операции'],
     currency: ['валюта', 'currency'],
-    category: ['категория', 'категорія', 'статья', 'стаття', 'category', 'раздел', 'статья расходов'],
-    subCategory: ['подкатегория', 'підкатегорія', 'subcategory', 'sub category'],
+    rate: ['курс', 'курс валюты', 'exchange rate'],
+    category: [
+      'категория',
+      'статья 1',
+      'статья уровень 1',
+      'категория 1',
+      'категория уровень 1',
+      'item 1',
+      'item level 1',
+      'category 1',
+      'category level 1',
+      'категорія',
+      'статья',
+      'стаття',
+      'category',
+      'раздел',
+      'статья расходов',
+      'item of p l level 1',
+      'item of p l',
+    ],
+    subCategory: [
+      'подкатегория',
+      'статья 2',
+      'статья уровень 2',
+      'категория 2',
+      'категория уровень 2',
+      'item 2',
+      'item level 2',
+      'category 2',
+      'category level 2',
+      'підкатегорія',
+      'подстатья',
+      'subcategory',
+      'sub category',
+      'item of p l level 2',
+    ],
+    accountable: ['accountable user', 'accountable', 'подотчетное лицо', 'подотчет', 'ответственный', 'кто платил', 'кто потратил'],
+    worker: ['исполнитель', 'сотрудник', 'уборщица', 'кто убирал', 'worker', 'cleaner'],
+    oneOff: ['unique ind', 'unique', 'разовый', 'разовый расход', 'one off'],
     description: [
       'описание',
       'опис',
@@ -221,7 +326,10 @@ const TITLES: Record<Entity, Record<string, string[]>> = {
       'за что',
       'название',
     ],
-    unit: ['объект', 'обєкт', 'квартира', 'апартаменты', 'property', 'unit', 'apartment', 'listing', 'адрес'],
+    // Written by the rules below, never read from a column.
+    internal: [],
+    account: [],
+    note: [],
   },
   inventory: {
     name: [
@@ -274,6 +382,10 @@ const TITLES: Record<Entity, Record<string, string[]>> = {
     email: ['почта', 'email', 'e mail', 'пошта'],
     payRate: ['ставка', 'зарплата', 'оплата', 'оклад', 'salary', 'rate', 'pay', 'за уборку'],
   },
+  // These come from hierarchies, reports and rate tables (books.ts), not from titled columns.
+  categories: { name: [], type: [], section: [], subs: [] },
+  plans: { month: [], category: [], type: [], section: [], plan: [], fact: [], currency: [], note: [] },
+  rates: { date: [], code: [], perUsd: [] },
 };
 export const FIELDS = Object.fromEntries(ENTITIES.map((e) => [e, Object.keys(TITLES[e])])) as Record<Entity, string[]>;
 
@@ -283,6 +395,9 @@ const ENOUGH: Record<Entity, (f: Set<string>) => boolean> = {
   inventory: (f) => f.has('name') && f.has('quantity'),
   staff: (f) => f.has('name') && (f.has('role') || f.has('payRate')),
   clients: (f) => f.has('name') && (f.has('phoneNumber') || f.has('email')),
+  categories: () => false,
+  plans: () => false,
+  rates: () => false,
   units: (f) =>
     f.has('name') &&
     ['officialAddress', 'basePrice', 'wifiSsid', 'accessCodes', 'maxGuests', 'bedrooms', 'airbnbUrl', 'bookingUrl', 'groupName'].some((x) =>
@@ -290,7 +405,7 @@ const ENOUGH: Record<Entity, (f: Set<string>) => boolean> = {
     ),
 };
 
-const title = (v: string) =>
+export const title = (v: string) =>
   v
     .toLowerCase()
     .replace(/ё/g, 'е')
@@ -305,7 +420,7 @@ export interface Mapping {
   confidence: number;
 }
 
-function mapRow(row: string[], entity: Entity): Record<string, number> {
+export function mapRow(row: string[], entity: Entity): Record<string, number> {
   const heads = row.map(title);
   const columns: Record<string, number> = {};
   const taken = new Set<number>();
@@ -331,7 +446,7 @@ export function detect(rows: string[][]): Mapping | null {
   for (let r = 0; r < Math.min(rows.length - 1, 15); r++) {
     const titled = rows[r].filter((c) => c && !/^[\d\s.,:/-]+$/.test(c)).length;
     if (titled < 2) continue;
-    for (const entity of ENTITIES) {
+    for (const entity of MODEL_ENTITIES) {
       const columns = mapRow(rows[r], entity);
       const found = new Set(Object.keys(columns));
       if (!ENOUGH[entity](found)) continue;

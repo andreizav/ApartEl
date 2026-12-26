@@ -5,7 +5,7 @@ import { badRequest } from '../../shared/app-error';
 import { MAX_FILE_BYTES, cleanFileName } from '../../shared/files.service';
 import { Zod } from '../../shared/zod';
 import { type Actor, Me, TenantId } from '../auth/access';
-import { ImportsService, RowEdit } from './imports.service';
+import { ImportsService, Recurrency, Rename, RowEdit } from './imports.service';
 
 const Edits = z.object({ rows: z.array(RowEdit).min(1).max(20_000) });
 const Commit = z.object({ bookingIncome: z.boolean().default(true) });
@@ -37,6 +37,16 @@ export class ImportsController {
   @Patch(':id')
   edit(@TenantId() t: string, @Param('id') id: string, @Body(new Zod(Edits)) body: z.infer<typeof Edits>) {
     return this.imports.edit(t, id, body.rows);
+  }
+
+  @Post(':id/rename')
+  rename(@TenantId() t: string, @Param('id') id: string, @Body(new Zod(Rename)) body: Rename) {
+    return this.imports.rename(t, id, body);
+  }
+
+  @Post(':id/currency')
+  currency(@TenantId() t: string, @Param('id') id: string, @Body(new Zod(Recurrency)) body: z.infer<typeof Recurrency>) {
+    return this.imports.recurrency(t, id, body.currency);
   }
 
   @Post(':id/commit')

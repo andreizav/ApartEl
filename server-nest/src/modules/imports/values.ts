@@ -11,7 +11,7 @@ const MONTHS: [RegExp, number][] = [
   [/^(июл|лип|jul)/, 7],
   [/^(авг|сер|aug)/, 8],
   [/^(сен|вер|sep)/, 9],
-  [/^(окт|жов|oct)/, 10],
+  [/^(окт|жов|oct|okt)/, 10],
   [/^(ноя|лис|nov)/, 11],
   [/^(дек|гру|dec)/, 12],
 ];
@@ -115,12 +115,29 @@ export const plainName = (raw: string): string => {
   return letters(short) || letters(text);
 };
 
+const apart = (name: string) => name.replace(/(\p{L})(?=\d)/gu, '$1 ');
+const digitsOf = (name: string) => (name.match(/\d+/g) ?? []).join();
+
+/** The same word with one letter left out or added; numbers must be equal. */
+export function sameWord(a: string, b: string): boolean {
+  if (apart(a) === apart(b)) return true;
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  if (short.length < 4 || long.length !== short.length + 1 || digitsOf(a) !== digitsOf(b)) return false;
+  let i = 0;
+  while (i < short.length && short[i] === long[i]) i++;
+  return /\p{L}/u.test(long[i]) && short.slice(i) === long.slice(i + 1);
+}
+
 /** Finds the property a person meant: "кв. Аркадия 12" is "Аркадия 12", but never "Аркадия 1". */
-export function matchName<T extends { name: string }>(raw: string, list: T[]): T | null {
+export function matchName<T extends { name: string; aliases?: string }>(raw: string, list: T[]): T | null {
   const want = plainName(raw);
   if (!want) return null;
-  const exact = list.find((x) => plainName(x.name) === want);
+  const exact =
+    list.find((x) => plainName(x.name) === want) ?? list.find((x) => x.aliases?.split('\n').some((a) => a && plainName(a) === want));
   if (exact) return exact;
+  // "Lesi3" and "Lesi 3", "Rytm" and "Rythm", "Autentich" and "Autentic".
+  const near = list.filter((x) => sameWord(plainName(x.name), want));
+  if (near.length === 1) return near[0];
   const words = new Set(want.split(' '));
   const numbers = (s: Set<string>) =>
     [...s]

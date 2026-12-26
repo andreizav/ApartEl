@@ -82,6 +82,6 @@ export class Format {
     return { owner: this.t('Владелец', 'Owner'), manager: this.t('Управляющий', 'Manager'), staff: this.t('Сотрудник', 'Team member') }[s] ?? s;
   }
   entity(s: Entity): string {
-    return { units: this.t('Объекты', 'Properties'), bookings: this.t('Брони', 'Bookings'), transactions: this.t('Операции', 'Transactions'), inventory: this.t('Инвентарь', 'Supplies'), clients: this.t('Гости', 'Guests'), staff: this.t('Команда', 'Team') }[s];
+    return { units: this.t('Объекты', 'Properties'), bookings: this.t('Брони', 'Bookings'), transactions: this.t('Операции', 'Transactions'), inventory: this.t('Инвентарь', 'Supplies'), clients: this.t('Гости', 'Guests'), staff: this.t('Команда', 'Team'), categories: this.t('Статьи', 'Items'), plans: this.t('План и факт', 'Plan and fact'), rates: this.t('Курсы', 'Rates') }[s];
   }
 }

@@ -120,7 +120,7 @@ export class Store {
   readonly owner = computed(() => this.boot()?.me.access === 'owner');
   readonly groups = computed<Group[]>(() => this.boot()?.groups ?? []);
   readonly units = computed<Unit[]>(() => this.groups().flatMap((g) => g.units));
-  readonly activeUnits = computed(() => this.units().filter((u) => u.status !== 'Archived'));
+  readonly activeUnits = computed(() => this.units().filter((u) => u.status !== 'Archived' && u.status !== 'Office'));
   readonly team = computed<Member[]>(() => this.boot()?.team ?? []);
   readonly today = computed(() => todayIn(this.boot()?.workspace.timezone ?? 'UTC'));
   private readonly unitMap = computed(() => new Map(this.units().map((u) => [u.id, u])));

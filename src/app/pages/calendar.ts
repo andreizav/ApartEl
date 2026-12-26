@@ -114,7 +114,7 @@ export class Calendar {
     const q = this.query().trim().toLowerCase();
     return this.store.groups().map((g) => ({
       id: g.id, name: g.name,
-      rows: g.units.filter((u) => u.status !== 'Archived' && (!q || `${u.name} ${g.name}`.toLowerCase().includes(q))).map((unit): Row => {
+      rows: g.units.filter((u) => u.status !== 'Archived' && u.status !== 'Office' && (!q || `${u.name} ${g.name}`.toLowerCase().includes(q))).map((unit): Row => {
         const list = byUnit.get(unit.id) ?? [];
         return { unit, bars: list.map((b) => this.bar(b, list)) };
       }),

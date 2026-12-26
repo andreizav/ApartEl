@@ -72,6 +72,8 @@ model Tenant {
   aiProviders   AiProvider[]
   imports       ImportJob[]
   notifications Notification[]
+  budgets       Budget[]
+  dayRates      DayRate[]
 }
 
 model Staff {
@@ -91,15 +93,17 @@ model Staff {
 
   assignedRequests ServiceRequest[]
 
-  access          String    @default("staff") // 'owner' | 'manager' | 'staff'
-  language        String    @default("ru")
+  access          String        @default("staff") // 'owner' | 'manager' | 'staff'
+  language        String        @default("ru")
   payRate         Float?
   telegramId      String?
-  linkCode        String?   @unique
-  inviteHash      String?   @unique
+  linkCode        String?       @unique
+  inviteHash      String?       @unique
   inviteExpiresAt DateTime?
-  tokenVersion    Int       @default(0)
+  tokenVersion    Int           @default(0)
   messages        Message[]
+  accountableFor  Transaction[] @relation("accountable")
+  worked          Transaction[] @relation("worker")
 
   @@index([tenantId])
   @@index([email])
@@ -113,7 +117,8 @@ model PortfolioGroup {
   expanded Boolean @default(true)
   isMerge  Boolean @default(false)
 
-  units Unit[]
+  units        Unit[]
+  transactions Transaction[]
 
   @@index([tenantId])
 }
@@ -156,6 +161,8 @@ model Unit {
   airbnbUrl   String?
   bookingUrl  String?
   icalToken   String?  @unique
+  /// Other names of the property in files, one per line.
+  aliases     String   @default("")
   createdAt   DateTime @default(now())
 
   @@index([groupId])
@@ -324,6 +331,22 @@ model Transaction {
   importId  String?
   createdAt DateTime @default(now())
 
+  /// Cost of a whole building or group when no single property is named.
+  groupId  String?
+  group    PortfolioGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  /// Who answers for the money, and who did the work.
+  staffId  String?
+  staff    Staff?          @relation("accountable", fields: [staffId], references: [id], onDelete: SetNull)
+  workerId String?
+  worker   Staff?          @relation("worker", fields: [workerId], references: [id], onDelete: SetNull)
+  /// Units of `currency` for one US dollar on the day of the payment, when the source states it.
+  rate     Float?
+  oneOff   Boolean         @default(false)
+  /// Money moved between own pockets: part of the cash balance, never of the profit.
+  internal Boolean         @default(false)
+  /// Cash box the money went through.
+  account  String?
+
   @@index([tenantId])
   @@index([unitId])
   @@index([tenantId, date])
@@ -331,11 +354,14 @@ model Transaction {
 }
 
 model TransactionCategory {
-  id       String @id
+  id       String  @id
   tenantId String
-  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  tenant   Tenant  @relation(fields: [tenantId], references: [id])
   name     String
   type     String // 'income' | 'expense'
+  /// Section of the profit and loss report.
+  section  String?
+  importId String?
 
   subCategories TransactionSubCategory[]
 
@@ -491,6 +517,7 @@ model ImportJob {
   providerName String?
   result       String? // JSON rows proposed for review
   summary      String? // JSON counts written to the workspace
+  notes        String? // JSON remarks about the file as a whole
   error        String?
   createdById  String?
   createdAt    DateTime  @default(now())
@@ -538,4 +565,32 @@ model ExchangeRate {
   code      String   @id
   perUsd    Float
   updatedAt DateTime @default(now())
+}
+
+/// Plan of a month by category, and the fact taken from a ready report when there is no journal.
+model Budget {
+  id       String   @id @default(uuid())
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  month    DateTime // first day of the month
+  category String
+  type     String // 'income' | 'expense'
+  currency String
+  plan     Float?
+  fact     Float?
+  importId String?
+
+  @@unique([tenantId, month, type, category])
+}
+
+/// Exchange rates of past days kept by the workspace.
+model DayRate {
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date     DateTime
+  code     String
+  perUsd   Float
+  importId String?
+
+  @@id([tenantId, code, date])
 }

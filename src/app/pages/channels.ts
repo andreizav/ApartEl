@@ -32,7 +32,7 @@ import { Feeds, SyncResult, isPrivate } from './feeds';
             <section class="mb-6">
               <h2 class="mb-2 text-sm font-semibold text-soft">{{ g.name }}</h2>
               <div class="card divide-y divide-line overflow-hidden">
-                @for (u of g.units; track u.id) { @if (u.status !== 'Archived') {
+                @for (u of g.units; track u.id) { @if (u.status !== 'Archived' && u.status !== 'Office') {
                   <button type="button" class="row" (click)="editing.set(u.id)">
                     <span class="min-w-0 flex-1 truncate font-medium">{{ u.name }}</span>
                     <span class="flex flex-wrap justify-end gap-1.5">

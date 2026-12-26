@@ -3,7 +3,7 @@ export type Topic = 'bookings' | 'tasks' | 'inbox' | 'team' | 'units' | 'finance
 
 export interface Photo { ref: string; url: string }
 export interface Unit {
-  id: string; groupId: string; name: string; status: 'Active' | 'Maintenance' | 'Archived'; officialAddress: string | null;
+  id: string; groupId: string; name: string; status: 'Active' | 'Maintenance' | 'Archived' | 'Office'; aliases: string; officialAddress: string | null;
   basePrice: number; cleaningFee: number; maxGuests: number | null; bedrooms: number | null; wifiSsid?: string | null; wifiPassword?: string | null;
   accessCodes?: string | null; checkInInfo?: string | null; houseRules: string | null; description: string | null; notes: string | null;
   airbnbUrl: string | null; bookingUrl: string | null; assignedCleanerId: string | null; photos: Photo[];
@@ -61,9 +61,16 @@ export interface Item {
 export interface Tx {
   id: string; date: string; type: 'income' | 'expense'; amount: number; currency: string; category: string | null; subCategory: string | null; description: string | null;
   unitId: string | null; property: string | null; bookingId: string | null; source: string; receipt: string | null;
+  groupId: string | null; staffId: string | null; workerId: string | null; account: string | null; rate: number | null; oneOff: boolean; internal: boolean;
 }
+export interface ReportCell { plan: number | null; fact: number; file: boolean }
+export interface ReportLine { category: string; months: ReportCell[] }
+export interface ProfitReport { year: number; currency: string; sections: { type: 'income' | 'expense'; name: string | null; lines: ReportLine[] }[]; missingRates: string[] }
+export interface WorkRow { name: string; count: number; total: number; days: Record<string, number> }
+export interface Works { currency: string; days: string[]; total: number; count: number; people: (WorkRow & { units: WorkRow[] })[] }
+export interface CashBox { account: string; currency: string; income: number; expense: number; count: number; last: string; balance: number }
 export interface Summary {
-  currency: string; income: number; expense: number; profit: number; nightsSold: number; nightsAvailable: number; occupancy: number; adr: number; revpar: number;
+  currency: string; income: number; expense: number; profit: number; internal: { income: number; expense: number }; nightsSold: number; nightsAvailable: number; occupancy: number; adr: number; revpar: number;
   categories: { type: 'income' | 'expense'; name: string; amount: number }[];
   units: { unitId: string | null; name: string | null; income: number; expense: number; profit: number; nights: number }[];
   months: { month: string; income: number; expense: number }[];
@@ -73,12 +80,13 @@ export interface Channels {
   syncMinutes: number; lastSyncAt: string | null;
   units: { unitId: string; exportUrl: string; feeds: { id: string; channel: string; importUrl: string; lastSyncAt: string | null; lastError: string | null; lastCount: number }[] }[];
 }
-export type Entity = 'units' | 'bookings' | 'transactions' | 'inventory' | 'clients' | 'staff';
+export type Entity = 'units' | 'bookings' | 'transactions' | 'inventory' | 'clients' | 'staff' | 'categories' | 'plans' | 'rates';
+export interface ImportNote { tone: 'good' | 'warn' | 'info'; ru: string; en: string }
 export interface ImportRow { id: string; entity: Entity; data: Record<string, string | number | null>; state: 'new' | 'update' | 'duplicate' | 'error'; issues: string[]; include: boolean }
 export interface ImportJob {
   id: string; fileName: string; fileUrl: string; status: 'queued' | 'reading' | 'review' | 'saving' | 'done' | 'failed' | 'undone'; progress: number; method: string | null;
   provider: string | null; error: string | null; createdAt: string; counts: Partial<Record<Entity, { total: number; ready: number; attention: number }>>;
-  summary: { created: Partial<Record<Entity, number>>; skipped: string[] } | null; rows?: ImportRow[];
+  summary: { created: Partial<Record<Entity, number>>; skipped: string[] } | null; notes: ImportNote[]; rows?: ImportRow[];
 }
 export interface Provider {
   id: string; kind: string; name: string; baseUrl: string; model: string; enabled: boolean; priority: number; hasKey: boolean; lastOkAt: string | null; lastError: string | null;

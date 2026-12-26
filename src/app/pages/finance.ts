@@ -12,7 +12,7 @@ import { Empty, Icon, Page, Wait } from '../ui/kit';
 import { Bars } from './bars';
 import { TxDialog } from './tx-dialog';
 
-type Range = 'month' | 'last' | 'year' | 'twelve' | 'own';
+type Range = 'month' | 'last' | 'year' | 'twelve' | 'own' | `y${number}`;
 
 @Component({
   selector: 'app-finance',
@@ -21,6 +21,7 @@ type Range = 'month' | 'last' | 'year' | 'twelve' | 'own';
   template: `
     <ui-page [title]="t('Финансы', 'Finances')">
       <ng-container tools>
+        <a class="btn" routerLink="/finance/reports"><ui-icon name="trending-up" />{{ t('Отчёты', 'Reports') }}</a>
         <button type="button" class="btn" [disabled]="work.on()" (click)="excel()"><ui-icon name="download" />Excel</button>
         <button type="button" class="btn btn-primary" (click)="editing.set('new')"><ui-icon name="plus" />{{ t('Добавить', 'Add') }}</button>
       </ng-container>
@@ -36,6 +37,7 @@ type Range = 'month' | 'last' | 'year' | 'twelve' | 'own';
         <dl class="card mb-6 grid grid-cols-2 gap-x-6 gap-y-4 p-5 sm:grid-cols-3 lg:grid-cols-6">
           @for (x of numbers(s); track x.name) { <div class="min-w-0"><dt class="text-[13px] text-soft">{{ x.name }}</dt><dd class="mt-0.5 truncate font-semibold tabular-nums" [class]="x.main ? 'text-2xl' : 'text-lg'" [class.text-bad]="x.bad">{{ x.value }}</dd></div> }
         </dl>
+        @if (s.internal.income || s.internal.expense) { <p class="mb-6 text-sm text-soft">{{ t('Внутренние переводы не входят в прибыль: пришло', 'Internal transfers are not part of the profit: in') }} {{ f.money(s.internal.income, s.currency, 0) }}, {{ t('ушло', 'out') }} {{ f.money(s.internal.expense, s.currency, 0) }}. <a class="link" routerLink="/finance/reports" [queryParams]="{ tab: 'cash' }">{{ t('Остатки касс', 'Cash balances') }}</a></p> }
         @if (s.months.length > 1) { <section class="card mb-6 p-5"><h2 class="h-section mb-3">{{ t('По месяцам', 'By month') }}</h2><app-bars [months]="s.months" [currency]="s.currency" /></section> }
         <div class="mb-6 grid items-start gap-6 lg:grid-cols-2">
           @for (side of sides(); track side.type) {
@@ -54,7 +56,7 @@ type Range = 'month' | 'last' | 'year' | 'twelve' | 'own';
           <section class="mb-6"><h2 class="h-section mb-2">{{ t('По объектам', 'By property') }}</h2>
             <div class="card overflow-x-auto"><table class="w-full text-[13px] sm:min-w-[34rem] sm:text-sm">
               <thead><tr class="border-b border-line text-left text-[13px] text-soft"><th class="px-4 py-2.5 font-medium">{{ t('Объект', 'Property') }}</th><th class="hidden px-3 py-2.5 text-right font-medium sm:table-cell">{{ t('Ночей', 'Nights') }}</th><th class="whitespace-nowrap px-2 py-2.5 text-right sm:px-3 font-medium">{{ t('Доход', 'Income') }}</th><th class="whitespace-nowrap px-2 py-2.5 text-right sm:px-3 font-medium">{{ t('Расход', 'Expenses') }}</th><th class="whitespace-nowrap px-3 py-2.5 text-right sm:px-4 font-medium">{{ t('Прибыль', 'Profit') }}</th></tr></thead>
-              <tbody class="divide-y divide-line tabular-nums">@for (u of s.units; track u.unitId) { <tr><td class="px-4 py-2.5">@if (u.unitId) { <a class="link" [routerLink]="['/properties', u.unitId]">{{ u.name }}</a> } @else { <span class="text-soft">{{ t('Общее', 'General') }}</span> }</td><td class="hidden px-3 py-2.5 text-right sm:table-cell">{{ u.nights || '' }}</td><td class="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">{{ f.money(u.income, s.currency, 0) }}</td><td class="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">{{ f.money(u.expense, s.currency, 0) }}</td><td class="whitespace-nowrap px-3 py-2.5 text-right sm:px-4 font-semibold" [class.text-bad]="u.profit < 0">{{ f.money(u.profit, s.currency, 0) }}</td></tr> }</tbody>
+              <tbody class="divide-y divide-line tabular-nums">@for (u of s.units; track u.unitId ?? u.name) { <tr><td class="px-4 py-2.5">@if (u.unitId) { <a class="link" [routerLink]="['/properties', u.unitId]">{{ u.name }}</a> } @else { <span class="text-soft">{{ u.name ?? t('Общее', 'General') }}</span> }</td><td class="hidden px-3 py-2.5 text-right sm:table-cell">{{ u.nights || '' }}</td><td class="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">{{ f.money(u.income, s.currency, 0) }}</td><td class="whitespace-nowrap px-2 py-2.5 text-right sm:px-3">{{ f.money(u.expense, s.currency, 0) }}</td><td class="whitespace-nowrap px-3 py-2.5 text-right sm:px-4 font-semibold" [class.text-bad]="u.profit < 0">{{ f.money(u.profit, s.currency, 0) }}</td></tr> }</tbody>
             </table></div></section>
         }
       } @else { <ui-wait [error]="sum.error()" (retry)="sum.reload()" /> }
@@ -98,18 +100,21 @@ export class Finance {
   readonly limit = signal(100);
   readonly editing = signal<Tx | 'new' | null>(null);
 
+  private readonly years = live(() => this.api.get<number[]>('/finance/years'), ['finance']);
   readonly ranges = computed(() => [
-    { id: 'month', name: this.t('Этот месяц', 'This month') }, { id: 'last', name: this.t('Прошлый месяц', 'Last month') }, { id: 'year', name: this.t('Этот год', 'This year') }, { id: 'twelve', name: this.t('12 месяцев', '12 months') }, { id: 'own', name: this.t('Свой период', 'Custom') },
+    { id: 'month', name: this.t('Этот месяц', 'This month') }, { id: 'last', name: this.t('Прошлый месяц', 'Last month') }, { id: 'year', name: this.t('Этот год', 'This year') }, { id: 'twelve', name: this.t('12 месяцев', '12 months') }, ...(this.years.data() ?? []).filter((y) => String(y) !== this.store.today().slice(0, 4)).map((y) => ({ id: `y${y}`, name: String(y) })), { id: 'own', name: this.t('Свой период', 'Custom') },
   ]);
   readonly kinds = computed(() => [{ id: 'all' as const, name: this.t('Все', 'All') }, { id: 'income' as const, name: this.t('Доход', 'Income') }, { id: 'expense' as const, name: this.t('Расход', 'Expenses') }]);
   readonly period = computed(() => {
     const d = this.store.today();
-    switch (this.range()) {
+    const range = this.range();
+    switch (range) {
       case 'month': return { from: monthStart(d), to: monthEnd(d) };
       case 'last': return { from: addMonths(d, -1), to: monthEnd(addMonths(d, -1)) };
       case 'year': return { from: `${d.slice(0, 4)}-01-01`, to: `${d.slice(0, 4)}-12-31` };
       case 'twelve': return { from: addMonths(d, -11), to: monthEnd(d) };
       case 'own': return this.own().from <= this.own().to ? this.own() : { from: this.own().to, to: this.own().from };
+      default: return { from: `${range.slice(1)}-01-01`, to: `${range.slice(1)}-12-31` };
     }
   });
   private readonly q = computed(() => ({ ...this.period(), unitId: this.unitId() || undefined }));
@@ -118,7 +123,7 @@ export class Finance {
   readonly currencies = computed(() => [...new Set([this.store.ws().defaultCurrency, 'USD', 'EUR', ...(this.list.data() ?? []).map((x) => x.currency)])]);
   readonly rows = computed(() => {
     const q = this.query().trim().toLowerCase();
-    return (this.list.data() ?? []).filter((x) => (this.kind() === 'all' || x.type === this.kind()) && (!q || `${x.description} ${x.category} ${x.property} ${x.amount}`.toLowerCase().includes(q)));
+    return (this.list.data() ?? []).filter((x) => (this.kind() === 'all' || x.type === this.kind()) && (!q || `${x.description} ${x.category} ${x.property} ${x.amount} ${x.subCategory} ${x.account} ${this.store.member(x.workerId)?.name} ${this.store.member(x.staffId)?.name}`.toLowerCase().includes(q)));
   });
   readonly sides = computed(() => (['expense', 'income'] as const).map((type) => {
     const all = (this.sum.data()?.categories ?? []).filter((c) => c.type === type).sort((a, b) => b.amount - a.amount);
@@ -137,7 +142,7 @@ export class Finance {
       { name: this.t('Занятость', 'Occupancy'), value: `${Math.round(s.occupancy)}%` }, { name: this.t('Средняя цена ночи', 'Average nightly rate'), value: m(s.adr) }, { name: this.t('Продано ночей', 'Nights sold'), value: `${s.nightsSold} ${this.t('из', 'of')} ${s.nightsAvailable}` },
     ] as { name: string; value: string; main?: boolean; bad?: boolean }[];
   }
-  meta(x: Tx) { return [x.description ? x.category : null, this.store.unit(x.unitId)?.name ?? x.property].filter(Boolean).join(' · ') || this.t('Общее', 'General'); }
+  meta(x: Tx) { return [x.description ? x.category : null, this.store.unit(x.unitId)?.name ?? x.property, this.store.member(x.workerId)?.name ?? this.store.member(x.staffId)?.name, x.oneOff ? this.t('разовый', 'one off') : null, x.internal ? this.t('внутренний перевод', 'internal transfer') : null].filter(Boolean).join(' · ') || this.t('Общее', 'General'); }
   excel() {
     const p = new URLSearchParams(Object.entries({ ...this.q(), currency: this.currency() }).filter((e): e is [string, string] => Boolean(e[1])));
     void this.work.run(() => this.api.download(`/finance/export?${p}`, `apartel-${this.period().from}_${this.period().to}.xlsx`));

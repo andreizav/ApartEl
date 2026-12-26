@@ -31,6 +31,33 @@ export class RatesService {
     };
   }
 
+  /**
+   * Converts past money at the rate of its own day: written next to the sum, then kept by the
+   * workspace for a day not further than 45 days away, then today's rate.
+   */
+  async history(tenantId: string) {
+    const [{ rates, updatedAt }, rows] = await Promise.all([
+      this.get(),
+      this.prisma.dayRate.findMany({ where: { tenantId }, orderBy: { date: 'asc' } }),
+    ]);
+    const byCode = new Map<string, { at: number; perUsd: number }[]>();
+    for (const r of rows) byCode.set(r.code, [...(byCode.get(r.code) ?? []), { at: r.date.getTime(), perUsd: r.perUsd }]);
+    const on = (code: string, day: string): number | null => {
+      if (code === 'USD') return 1;
+      const at = Date.parse(day);
+      let best: { at: number; perUsd: number } | null = null;
+      for (const r of byCode.get(code) ?? []) if (!best || Math.abs(r.at - at) < Math.abs(best.at - at)) best = r;
+      return best && Math.abs(best.at - at) <= 45 * DAY ? best.perUsd : (rates[code] ?? null);
+    };
+    const convert = (t: { amount: number; currency: string; rate?: number | null; day: string }, to: string): number | null => {
+      if (t.currency === to) return t.amount;
+      const from = t.rate || on(t.currency, t.day);
+      const into = on(to, t.day);
+      return from && into ? (t.amount / from) * into : null;
+    };
+    return { convert, updatedAt };
+  }
+
   private async refresh(): Promise<void> {
     this.triedAt = Date.now();
     try {

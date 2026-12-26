@@ -9,7 +9,7 @@ import { Entity, ImportJob } from '../core/types';
 import { Files, Icon, Menu, Page, Wait } from '../ui/kit';
 import { IconName } from '../ui/icons';
 
-export const ENTITIES: Entity[] = ['bookings', 'units', 'transactions', 'clients', 'inventory', 'staff'];
+export const ENTITIES: Entity[] = ['bookings', 'units', 'transactions', 'plans', 'categories', 'rates', 'clients', 'inventory', 'staff'];
 export const importError = (e: string | null, lang: string): string => {
   if (!e) return '';
   try { return (JSON.parse(e) as [string, string])[lang === 'en' ? 1 : 0]; } catch { return e; }
@@ -20,7 +20,7 @@ export const importError = (e: string | null, lang: string): string => {
   imports: [RouterLink, Page, Icon, Files, Menu, Wait],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ui-page [title]="t('Загрузка файлов', 'File import')" [note]="t('Таблицы, документы и фото, которые остались от ручного учёта. Система разложит их на брони, объекты, расходы, гостей, инвентарь и команду, а вы проверите перед сохранением.', 'Spreadsheets, documents and photos from your manual records. The system sorts them into bookings, properties, expenses, guests, supplies and team, and you check before saving.')">
+    <ui-page [title]="t('Загрузка файлов', 'File import')" [note]="t('Таблицы, документы и фото, которые остались от ручного учёта. Журналы расходов, иерархии объектов и статей, курсы, P&L, сводные таблицы, шахматки. Система разложит их по разделам, а вы проверите перед сохранением.', 'Spreadsheets, documents and photos from your manual records: cash journals, lists of properties and items, rates, P&L, pivot tables, occupancy charts. The system sorts them, and you check before saving.')">
       <div class="mb-8 flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-8 text-center transition-colors" [class]="over() ? 'border-accent bg-accent/5' : 'border-line bg-surface'"
         (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="drop($event)">
         <ui-icon name="file-up" [size]="32" class="text-accent-ink" />

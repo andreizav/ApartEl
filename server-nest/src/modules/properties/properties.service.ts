@@ -26,7 +26,8 @@ export const UnitInput = z.object({
   houseRules: zText(4000).optional(),
   description: zText(6000).optional(),
   notes: zText(4000).optional(),
-  status: z.enum(['Active', 'Maintenance', 'Archived']).optional(),
+  aliases: zText(1000).optional(),
+  status: z.enum(['Active', 'Maintenance', 'Archived', 'Office']).optional(),
   assignedCleanerId: zRef.optional(),
   airbnbUrl: zText(500).optional(),
   bookingUrl: zText(500).optional(),
@@ -181,6 +182,6 @@ export class PropertiesService {
   }
 
   private dropEmptyGroups(tenantId: string) {
-    return this.prisma.portfolioGroup.deleteMany({ where: { tenantId, units: { none: {} } } });
+    return this.prisma.portfolioGroup.deleteMany({ where: { tenantId, units: { none: {} }, transactions: { none: {} } } });
   }
 }

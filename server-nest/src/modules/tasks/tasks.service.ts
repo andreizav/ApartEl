@@ -174,6 +174,7 @@ export class TasksService {
       description: task.title,
       property: unit?.name ?? '',
       unitId: task.unitId,
+      workerId: worker?.id ?? null,
       bookingId: task.bookingId,
       source: 'task',
     };
